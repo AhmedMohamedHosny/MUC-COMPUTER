@@ -66,7 +66,7 @@
 	  "تسجيل الدخول للمنظومة": "Sign In",
 	  "جاري التحقق...": "Verifying...",
 	  "نظام معتمد لإدارة الحضور الذكي — جامعة مايو بالقاهرة": "Accredited Smart Attendance System — May University in Cairo",
-	  "تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الحاسبات والذكاء الاصطناعي جامعة مايو بالقاهرة": "Designed and developed by Faculty of Computers & Artificial Intelligence, May University in Cairo",
+	  "تم تصميم وتنفيذ البرنامج بواسطة فريق عمل كلية الهندسة جامعة مايو بالقاهرة": "Designed and developed by Faculty of Engineering, May University in Cairo",
 	  "تم تسجيل الدخول بنجاح. أهلاً بك دكتور.": "Signed in successfully. Welcome.",
 	  "مرحباً بك يا مسؤول المنظومة. جاري تحويلك للوحة الإدارة...": "Welcome Admin. Redirecting to admin panel...",
 	  "هل تريد تسجيل الخروج من منظومة جامعة مايو؟": "Do you want to log out of the MUC system?",
