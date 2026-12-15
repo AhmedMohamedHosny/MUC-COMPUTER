@@ -1,0 +1,267 @@
+import { CONFIG } from "./config.js";
+import { getStoredToken } from "./cf-auth.js";
+
+const API = CONFIG.apiBaseUrl;
+
+const SHAPE_SVGS = {
+  triangle: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><polygon points="32,6 60,56 4,56" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  circle: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><circle cx="32" cy="32" r="25" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  star: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><polygon points="32,4 40,22 60,24 45,37 49,57 32,47 15,57 19,37 4,24 24,22" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  square: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><rect x="10" y="10" width="44" height="44" rx="8" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`
+};
+
+let activeSessionId = null;
+let pollTimer = null;
+let lastPin = "";
+let lastPulseId = "";
+let currentGeoEnforced = true;
+
+function authHeaders() {
+  const token = getStoredToken();
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {})
+  };
+}
+
+function speakDigits(pin) {
+  if (!pin || !("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(pin).split("").join(" "));
+    u.lang = "en-US";
+    u.rate = 0.85;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+function ensureAntiCheatUI(target) {
+  let pinBox = document.getElementById("qr-dynamic-pin");
+  if (!pinBox) {
+    pinBox = document.createElement("div");
+    pinBox.id = "qr-dynamic-pin";
+    pinBox.style.cssText =
+      "font-size:34px;font-weight:900;color:#F59E0B;letter-spacing:10px;text-align:center;margin-bottom:8px;background:rgba(15,23,42,0.92);padding:10px 18px;border-radius:12px;border:2px dashed #F59E0B;font-family:monospace;cursor:pointer;user-select:none;";
+    pinBox.title = "اضغط لسماع الـ PIN صوتياً";
+    pinBox.onclick = () => speakDigits(lastPin);
+    target.parentNode.insertBefore(pinBox, target);
+  }
+
+  let pulseBox = document.getElementById("csai-pulse-box");
+  if (!pulseBox) {
+    pulseBox = document.createElement("div");
+    pulseBox.id = "csai-pulse-box";
+    pulseBox.style.cssText =
+      "display:flex;align-items:center;justify-content:center;gap:14px;padding:10px 16px;margin-bottom:10px;border-radius:12px;background:#0f172a;border:2px solid #334155;color:#fff;font-family:inherit;flex-wrap:wrap;";
+    target.parentNode.insertBefore(pulseBox, target);
+  }
+
+  let geoBar = document.getElementById("csai-geo-bar");
+  if (!geoBar) {
+    geoBar = document.createElement("div");
+    geoBar.id = "csai-geo-bar";
+    geoBar.style.cssText =
+      "display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;";
+    geoBar.innerHTML = `
+      <button type="button" id="csai-geo-toggle-btn" style="padding:6px 14px;border-radius:999px;border:none;font-weight:700;font-size:13px;cursor:pointer;background:#16A34A;color:#fff;">
+        📍 نطاق جامعة مايو (450م): مفعّل
+      </button>
+      <span style="font-size:12px;color:#94a3b8;font-weight:600;">⚡ PIN كل 6ث • نبض بصري كل 2.5ث</span>
+    `;
+    target.parentNode.insertBefore(geoBar, target);
+    document.getElementById("csai-geo-toggle-btn").onclick = () => toggleGeo();
+  }
+  return { pinBox, pulseBox };
+}
+
+function updateGeoButton() {
+  const btn = document.getElementById("csai-geo-toggle-btn");
+  if (!btn) return;
+  if (currentGeoEnforced) {
+    btn.style.background = "#16A34A";
+    btn.textContent = "📍 نطاق جامعة مايو (450م): مفعّل";
+  } else {
+    btn.style.background = "#DC2626";
+    btn.textContent = "⚠️ التحقق من الموقع: متوقف مؤقتاً";
+  }
+}
+
+async function toggleGeo() {
+  if (!activeSessionId) return;
+  const nextState = !currentGeoEnforced;
+  try {
+    const res = await fetch(`${API}/api/session/toggle-geo`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ sessionId: activeSessionId, geoEnforced: nextState })
+    });
+    if (res.ok) {
+      currentGeoEnforced = nextState;
+      updateGeoButton();
+    }
+  } catch (e) {
+    console.error("Geo toggle failed:", e);
+  }
+}
+
+function renderDynamicQR(target, sessionId, pin, pulseId) {
+  const base = (CONFIG.urls && CONFIG.urls.studentPortal) || window.location.origin;
+  const qrUrl = `${base}?session=${encodeURIComponent(sessionId)}&pin=${encodeURIComponent(pin)}&pulse=${encodeURIComponent(pulseId)}`;
+  target.innerHTML = "";
+  if (typeof window.QRCode === "function") {
+    new window.QRCode(target, {
+      text: qrUrl,
+      width: 240,
+      height: 240,
+      colorDark: "#0f172a",
+      colorLight: "#ffffff",
+      correctLevel: window.QRCode.CorrectLevel ? window.QRCode.CorrectLevel.M : 0
+    });
+  }
+}
+
+async function pollLiveCode() {
+  if (!activeSessionId || !navigator.onLine) return;
+  const target = document.getElementById("qr-canvas-target");
+  if (!target || target.offsetParent === null) return;
+
+  try {
+    const res = await fetch(`${API}/api/session/live-code/${encodeURIComponent(activeSessionId)}`, {
+      headers: authHeaders()
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const { pinBox, pulseBox } = ensureAntiCheatUI(target);
+
+    currentGeoEnforced = Boolean(data.geoEnforced);
+    updateGeoButton();
+
+    const secLeft = Math.max(1, Math.ceil((data.pinRemainingMs || 6000) / 1000));
+    pinBox.innerHTML = `<span>${data.pin}</span><div style="font-size:12px;letter-spacing:0;color:#cbd5e1;margin-top:2px;">يتجدد خلال ${secLeft} ثانية (اضغط للنطق)</div>`;
+
+    if (data.pulse && data.pulse.id !== lastPulseId) {
+      lastPulseId = data.pulse.id;
+      const svg = (SHAPE_SVGS[data.pulse.shape] || SHAPE_SVGS.circle)(data.pulse.color);
+      pulseBox.style.borderColor = data.pulse.color;
+      pulseBox.style.boxShadow = `0 0 18px ${data.pulse.color}66`;
+      pulseBox.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:center;">${svg}</div>
+        <div style="text-align:right;">
+          <div style="font-size:11px;color:#94a3b8;">الرمز البصري المطلوب الآن</div>
+          <div style="font-size:20px;font-weight:800;color:${data.pulse.color};">${data.pulse.labelAr}</div>
+        </div>
+      `;
+    }
+
+    if (data.pin && data.pin !== lastPin) {
+      lastPin = data.pin;
+      renderDynamicQR(target, activeSessionId, data.pin, data.pulse ? data.pulse.id : "");
+    }
+  } catch (e) {
+    console.warn("CSAI live-code poll warning:", e);
+  }
+}
+
+export function startAntiCheat(sessionId) {
+  if (!sessionId) return;
+  const changed = activeSessionId !== sessionId;
+  activeSessionId = sessionId;
+  if (changed) {
+    lastPin = "";
+    lastPulseId = "";
+  }
+  pollLiveCode();
+  if (!pollTimer) {
+    pollTimer = setInterval(pollLiveCode, 900);
+  }
+}
+
+export function stopAntiCheat() {
+  activeSessionId = null;
+  lastPin = "";
+  lastPulseId = "";
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+// لوحة سريعة لإدارة استثناءات الموقع الجغرافي (تظهر فقط بعد تسجيل دخول الأدمن)
+function isLoggedInAdminUI() {
+  const token = getStoredToken();
+  if (!token) return false;
+  try {
+    const rawUser = localStorage.getItem("muc_csai_user") || sessionStorage.getItem("muc_csai_user");
+    const u = rawUser ? JSON.parse(rawUser) : null;
+    if (!u || u.isAnonymous) return false;
+    const isAdmin = u.role === "admin" || ["csai.dean.admin@muc.edu.eg", "muc.dean.admin@muc.edu.eg", "admin@muc.edu.eg"].includes(String(u.email || "").toLowerCase());
+    if (!isAdmin) return false;
+  } catch { return false; }
+  const loginInput = document.getElementById("admin-email");
+  if (loginInput && loginInput.offsetParent !== null) return false;
+  return true;
+}
+
+function mountAdminGeoWidget() {
+  if (!location.pathname.includes("admin")) return;
+
+  const syncVisibility = () => {
+    const shouldShow = isLoggedInAdminUI();
+    let fab = document.getElementById("csai-admin-geo-fab");
+    if (!shouldShow) {
+      if (fab) fab.style.display = "none";
+      return;
+    }
+    if (!fab) {
+      fab = document.createElement("button");
+      fab.id = "csai-admin-geo-fab";
+      fab.type = "button";
+      fab.textContent = "📍 استثناءات الموقع";
+      fab.style.cssText =
+        "position:fixed;bottom:48px;left:20px;z-index:9999;background:#0f172a;color:#fff;border:2px solid #38bdf8;border-radius:999px;padding:10px 18px;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.3);";
+      document.body.appendChild(fab);
+
+      fab.onclick = async () => {
+        if (!isLoggedInAdminUI()) return;
+        const res = await fetch(`${API}/api/admin/geo-exemptions`, { headers: authHeaders() });
+        if (!res.ok) return alert("تعذر جلب القائمة — تأكد من تسجيل الدخول بحساب الأدمن.");
+        const data = await res.json();
+        const list = (data.exemptions || []).map((x) => `• ${x.student_id} (${x.reason || "بدون سبب"})`).join("\n") || "لا يوجد مستثنون حالياً.";
+        const input = prompt(
+          `الطلاب المستثنون من فحص الموقع الجغرافي:\n${list}\n\nلإضافة رقم جامعي اكتبه مباشرة (مثلاً 25120905)، ولحذف رقم اكتب قبله علامة - (مثلاً -25120905):`
+        );
+        if (!input || !input.trim()) return;
+        const val = input.trim();
+        if (val.startsWith("-")) {
+          const sid = val.slice(1).trim();
+          await fetch(`${API}/api/admin/geo-exemptions/${encodeURIComponent(sid)}`, { method: "DELETE", headers: authHeaders() });
+          alert(`✅ تم إلغاء استثناء الرقم الجامعي: ${sid}`);
+        } else {
+          await fetch(`${API}/api/admin/geo-exemptions`, {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ studentId: val, reason: "Admin exemption" })
+          });
+          alert(`✅ تم إضافة الرقم الجامعي (${val}) لقائمة استثناء الموقع!`);
+        }
+      };
+    }
+    fab.style.display = "inline-flex";
+  };
+
+  syncVisibility();
+  setInterval(syncVisibility, 700);
+}
+
+window.CSAI_ANTI_CHEAT = {
+  start: startAntiCheat,
+  stop: stopAntiCheat,
+  toggleGeo,
+  getCurrentPin: () => lastPin
+};
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", mountAdminGeoWidget);
+} else {
+  mountAdminGeoWidget();
+}

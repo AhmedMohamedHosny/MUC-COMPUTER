@@ -14,3 +14,8 @@ firestore-debug.log*
 # OS Files
 .DS_Store
 Thumbs.db
+
+dist/
+api/node_modules/
+api/.wrangler/
+.wrangler/

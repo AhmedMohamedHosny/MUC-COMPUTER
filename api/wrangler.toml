@@ -1,0 +1,13 @@
+name = "muc-csai-api"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "muc-csai-db"
+database_id = "3c32318a-36d9-4ac7-84c4-204be614fc3f"
+
+[vars]
+CAMPUS_LAT = "29.8437400"
+CAMPUS_LNG = "31.3613829"
+CAMPUS_RADIUS_M = "450"

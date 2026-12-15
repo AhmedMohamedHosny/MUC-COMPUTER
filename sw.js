@@ -3,7 +3,7 @@
  * May University in Cairo (MUC)
  */
 
-const CACHE_NAME = "muc-attend-v13.0";
+const CACHE_NAME = "muc-csai-v1.2";
 
 // جميع ملفات النظام بدون استثناء لضمان تشغيل الأوفلاين 100%  
 const ASSETS_TO_CACHE = [
@@ -15,16 +15,15 @@ const ASSETS_TO_CACHE = [
     "./config.js",
     "./course-mgmt.js",
     "./offline-qr-engine.js",
-    "./praxis-data.js",
-    "./praxis-seeder.js",
     "./logo.jpg",
     "./manifest.json",
     "./MUC.png",
-    "./Engineering.png",
     "./may.jpg",
-    "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js",
-    "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js",
-    "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js",
+    "./cf-app.js",
+    "./cf-auth.js",
+    "./cf-firestore.js",
+    "./csai-anticheat.js",
+    "./csai-admin-monitor.js",
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css",
     "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
     "https://cdn.jsdelivr.net/npm/chart.js",

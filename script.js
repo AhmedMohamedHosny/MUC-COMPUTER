@@ -66,7 +66,7 @@
 	  "تسجيل الدخول للمنظومة": "Sign In",
 	  "جاري التحقق...": "Verifying...",
 	  "نظام معتمد لإدارة الحضور الذكي — جامعة مايو بالقاهرة": "Accredited Smart Attendance System — May University in Cairo",
-	  "تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الهندسة جامعة مايو بالقاهرة": "Designed and developed by Faculty of Engineering, May University in Cairo",
+	  "تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الحاسبات والذكاء الاصطناعي جامعة مايو بالقاهرة": "Designed and developed by Faculty of Computers & Artificial Intelligence, May University in Cairo",
 	  "تم تسجيل الدخول بنجاح. أهلاً بك دكتور.": "Signed in successfully. Welcome.",
 	  "مرحباً بك يا مسؤول المنظومة. جاري تحويلك للوحة الإدارة...": "Welcome Admin. Redirecting to admin panel...",
 	  "هل تريد تسجيل الخروج من منظومة جامعة مايو؟": "Do you want to log out of the MUC system?",
@@ -431,7 +431,7 @@ sendDoctorPasswordReset,
 	    getCourseTAPermissions,
 	    db
 	} from "./firebase.js";
-import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, deleteField, onSnapshot, Timestamp, writeBatch, increment, collection, query, where, documentId } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, deleteField, onSnapshot, Timestamp, writeBatch, increment, collection, query, where, documentId } from "./cf-firestore.js";
 // ==========================================
 	// Global State
 	// ==========================================
@@ -1206,7 +1206,7 @@ function promptTAFirstLoginPasswordChange(doctor) {
 
         try {
             // 1. إعادة المصادقة اللحظية (Re-authentication) وتحديث كلمة المرور في سيرفر Firebase Auth
-            const { updatePassword, reauthenticateWithCredential, EmailAuthProvider } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+            const { updatePassword, reauthenticateWithCredential, EmailAuthProvider } = await import("./cf-auth.js");
 
             if (auth.currentUser && auth.currentUser.email) {
                 const cred = EmailAuthProvider.credential(auth.currentUser.email, currentPass);
@@ -2217,6 +2217,7 @@ function createPinVoiceControlsBar(getPinFn) {
 function renderQRCode(sessionId, token) {
     const target = document.getElementById("qr-canvas-target");
     if (!target) return;
+    if (navigator.onLine && window.CSAI_ANTI_CHEAT) { window.CSAI_ANTI_CHEAT.start(sessionId); return; }
 
     const totalSeconds = getSettings().qrIntervalSec || 15;
 
@@ -4079,7 +4080,7 @@ function generateOfficialWarningLetter() {
 	    printArea.innerHTML = `
 	        <div class="official-sheet-container" dir="ltr" style="width:100%; box-sizing:border-box; border:1.5px solid #000; padding:6mm 7mm; background:#fff;">
 	            
-	            <!-- الهيدر الأكاديمي: جامعة مايو شمال - كلية الهندسة يمين -->
+	            <!-- الهيدر الأكاديمي: جامعة مايو شمال - كلية الحاسبات والذكاء الاصطناعي يمين -->
 	            <div class="official-top-header" dir="ltr" style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #7A0C16; padding-bottom:5px; margin-bottom:8px;">
 	                
 	                <!-- الشمال: جامعة مايو بالقاهرة -->
@@ -4099,7 +4100,7 @@ function generateOfficialWarningLetter() {
 	                    <div style="display:inline-block; font-size:11px; font-weight:800; border-bottom:1.5px solid #000; padding-bottom:1px;">OFFICIAL REPORT OF DEBARRED & WARNED STUDENTS</div>
 	                </div>
 	
-	                <!-- اليمين: كلية الهندسة -->
+	                <!-- اليمين: كلية الحاسبات والذكاء الاصطناعي -->
 	                <div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; width:30%;">
 	                    <img src="Engineering.png" alt="Engineering Logo" style="height:50px; object-fit:contain;">
 	                    <div style="display:flex; flex-direction:column; text-align:left; line-height:1.1; color:#1E293B;">

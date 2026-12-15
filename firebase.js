@@ -4,7 +4,7 @@
  * Smart Auto-Provisioning Firebase Module
  */
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { initializeApp } from "./cf-app.js";
 
 import { 
     getAuth, 
@@ -18,7 +18,7 @@ import {
     browserLocalPersistence,
     browserSessionPersistence, 
     signInAnonymously 
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+} from "./cf-auth.js";
 
 import { 
     initializeFirestore,
@@ -43,7 +43,7 @@ import {
     runTransaction,
     writeBatch,
     Timestamp 
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./cf-firestore.js";
 
 import { CONFIG } from "./config.js";
 

@@ -3,12 +3,12 @@
  * May University in Cairo (MUC) - Faculty of Engineering
  */
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { initializeApp } from "./cf-app.js";
 import { 
     getAuth, 
     createUserWithEmailAndPassword, 
     signOut 
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+} from "./cf-auth.js";
 import { 
     getFirestore, 
     doc, 
@@ -24,7 +24,7 @@ import {
     arrayRemove, 
     deleteField, 
     serverTimestamp 
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./cf-firestore.js";
 import { CONFIG } from "./config.js";
 import { 
     db,

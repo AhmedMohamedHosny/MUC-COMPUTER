@@ -1,0 +1,963 @@
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
+const PIN_WINDOW_MS = 6000;
+const PULSE_WINDOW_MS = 2500;
+const SUPER_ADMIN_EMAILS = ["csai.dean.admin@muc.edu.eg", "admin@muc.edu.eg"];
+
+const PULSES = [
+  { id: "green_triangle", color: "#16A34A", shape: "triangle", labelAr: "مثلث أخضر", labelEn: "Green Triangle" },
+  { id: "blue_circle", color: "#2563EB", shape: "circle", labelAr: "دائرة زرقاء", labelEn: "Blue Circle" },
+  { id: "yellow_star", color: "#EAB308", shape: "star", labelAr: "نجمة صفراء", labelEn: "Yellow Star" },
+  { id: "red_square", color: "#DC2626", shape: "square", labelAr: "مربع أحمر", labelEn: "Red Square" },
+];
+
+const enc = new TextEncoder();
+
+function jsonRes(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS },
+  });
+}
+
+function toBase64Url(bytes) {
+  let str = "";
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) str += String.fromCharCode(arr[i]);
+  return btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(str) {
+  const pad = str.length % 4 === 0 ? "" : "=".repeat(4 - (str.length % 4));
+  const bin = atob(str.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function toHex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomHex(len = 16) {
+  const arr = new Uint8Array(len);
+  crypto.getRandomValues(arr);
+  return toHex(arr);
+}
+
+async function hashPassword(password, saltHex = null) {
+  const salt = saltHex || randomHex(16);
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: enc.encode(salt), iterations: 60000, hash: "SHA-256" },
+    key,
+    256
+  );
+  return `${salt}:${toHex(bits)}`;
+}
+
+async function verifyPassword(password, storedHash) {
+  const [salt, expected] = String(storedHash || "").split(":");
+  if (!salt || !expected) return false;
+  const computed = await hashPassword(password, salt);
+  return computed === storedHash;
+}
+
+async function hmacSha256(secret, message) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(message)));
+}
+
+async function signJwt(payload, secret, expiresInSec = 60 * 60 * 24 * 14) {
+  const header = toBase64Url(enc.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+  const nowSec = Math.floor(Date.now() / 1000);
+  const body = toBase64Url(enc.encode(JSON.stringify({ ...payload, iat: nowSec, exp: nowSec + expiresInSec })));
+  const sig = toBase64Url(await hmacSha256(secret, `${header}.${body}`));
+  return `${header}.${body}.${sig}`;
+}
+
+async function verifyJwt(token, secret) {
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [header, body, sig] = parts;
+  const expectedSig = toBase64Url(await hmacSha256(secret, `${header}.${body}`));
+  if (sig !== expectedSig) return null;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
+    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function getAuthUser(request, env) {
+  const authHeader = request.headers.get("Authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return null;
+  const secret = env.JWT_SECRET || "muc-csai-fallback-secret-change-me";
+  return await verifyJwt(token, secret);
+}
+
+function makeTimestampObj(ms = Date.now()) {
+  return { __type: "timestamp", seconds: Math.floor(ms / 1000), nanoseconds: (ms % 1000) * 1e6 };
+}
+
+function getNestedValue(obj, path) {
+  if (!obj || !path) return undefined;
+  return path.split(".").reduce((acc, k) => (acc && acc[k] !== undefined ? acc[k] : undefined), obj);
+}
+
+function applyTransform(currentVal, val, nowMs) {
+  if (val && typeof val === "object" && !Array.isArray(val)) {
+    if (val.__op === "serverTimestamp") return makeTimestampObj(nowMs);
+    if (val.__op === "deleteField") return "__DELETE_FIELD__";
+    if (val.__op === "increment") return (Number(currentVal) || 0) + (Number(val.delta) || 0);
+    if (val.__op === "arrayUnion") {
+      const base = Array.isArray(currentVal) ? [...currentVal] : [];
+      for (const item of val.elements || []) {
+        const serialized = JSON.stringify(item);
+        if (!base.some((x) => JSON.stringify(x) === serialized)) base.push(item);
+      }
+      return base;
+    }
+    if (val.__op === "arrayRemove") {
+      const base = Array.isArray(currentVal) ? [...currentVal] : [];
+      const toRemove = new Set((val.elements || []).map((x) => JSON.stringify(x)));
+      return base.filter((x) => !toRemove.has(JSON.stringify(x)));
+    }
+    if (val.__type === "timestamp") return val;
+
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      const res = applyTransform(currentVal && typeof currentVal === "object" ? currentVal[k] : undefined, v, nowMs);
+      if (res !== "__DELETE_FIELD__") out[k] = res;
+    }
+    return out;
+  }
+  return val;
+}
+
+function deepMergeDoc(target, patch, nowMs) {
+  const result = target && typeof target === "object" && !Array.isArray(target) ? { ...target } : {};
+  for (const [key, rawVal] of Object.entries(patch || {})) {
+    if (key.includes(".")) {
+      const parts = key.split(".");
+      let curr = result;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const p = parts[i];
+        if (!curr[p] || typeof curr[p] !== "object" || Array.isArray(curr[p])) curr[p] = {};
+        else curr[p] = { ...curr[p] };
+        curr = curr[p];
+      }
+      const leaf = parts[parts.length - 1];
+      const nextVal = applyTransform(curr[leaf], rawVal, nowMs);
+      if (nextVal === "__DELETE_FIELD__") delete curr[leaf];
+      else curr[leaf] = nextVal;
+    } else if (
+      rawVal &&
+      typeof rawVal === "object" &&
+      !Array.isArray(rawVal) &&
+      !rawVal.__op &&
+      !rawVal.__type
+    ) {
+      result[key] = deepMergeDoc(result[key], rawVal, nowMs);
+    } else {
+      const nextVal = applyTransform(result[key], rawVal, nowMs);
+      if (nextVal === "__DELETE_FIELD__") delete result[key];
+      else result[key] = nextVal;
+    }
+  }
+  return result;
+}
+
+function normalizeComparable(v) {
+  if (v && typeof v === "object" && v.__type === "timestamp") return v.seconds * 1000;
+  return v;
+}
+
+function matchesFilter(docId, data, f) {
+  const left = f.field === "__name__" ? docId : getNestedValue(data, f.field);
+  const cLeft = normalizeComparable(left);
+  const cRight = normalizeComparable(f.value);
+
+  switch (f.op) {
+    case "==": return cLeft === cRight;
+    case "!=": return cLeft !== cRight;
+    case ">": return cLeft > cRight;
+    case ">=": return cLeft >= cRight;
+    case "<": return cLeft < cRight;
+    case "<=": return cLeft <= cRight;
+    case "in": return Array.isArray(f.value) && f.value.includes(left);
+    case "not-in": return Array.isArray(f.value) && !f.value.includes(left);
+    case "array-contains": return Array.isArray(left) && left.includes(f.value);
+    case "array-contains-any": return Array.isArray(left) && Array.isArray(f.value) && f.value.some((v) => left.includes(v));
+    default: return true;
+  }
+}
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function computePinForSlot(secret, slot) {
+  const bytes = await hmacSha256(secret, `pin:${slot}`);
+  const num = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  return String(num % 1000000).padStart(6, "0");
+}
+
+async function computePulseForSlot(secret, slot) {
+  const bytes = await hmacSha256(secret, `pulse:${slot}`);
+  return PULSES[bytes[0] % PULSES.length];
+}
+
+
+async function trackStaffActivity(env, user, action, col = "", details = "", delta = {}, request = null) {
+  try {
+    if (!user || user.isAnonymous) return;
+    const nowMs = Date.now();
+    const logins = Number(delta.logins) || 0;
+    const reads = Number(delta.reads) || 0;
+    const writes = Number(delta.writes) || 0;
+    const deletes = Number(delta.deletes) || 0;
+    const sessions = Number(delta.sessions) || 0;
+    const country = (request && request.cf && request.cf.country) || "";
+
+    await env.DB.prepare(`
+      INSERT INTO staff_usage (uid, email, role, login_count, last_login_at, last_active_at, reads_count, writes_count, deletes_count, sessions_opened, last_ip_country)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(uid) DO UPDATE SET
+        email = excluded.email,
+        role = excluded.role,
+        login_count = staff_usage.login_count + excluded.login_count,
+        last_login_at = CASE WHEN excluded.last_login_at > 0 THEN excluded.last_login_at ELSE staff_usage.last_login_at END,
+        last_active_at = excluded.last_active_at,
+        reads_count = staff_usage.reads_count + excluded.reads_count,
+        writes_count = staff_usage.writes_count + excluded.writes_count,
+        deletes_count = staff_usage.deletes_count + excluded.deletes_count,
+        sessions_opened = staff_usage.sessions_opened + excluded.sessions_opened,
+        last_ip_country = CASE WHEN excluded.last_ip_country != '' THEN excluded.last_ip_country ELSE staff_usage.last_ip_country END
+    `).bind(
+      String(user.uid || user.email || "unknown"),
+      String(user.email || ""),
+      String(user.role || "doctor"),
+      logins,
+      logins > 0 ? nowMs : 0,
+      nowMs,
+      reads,
+      writes,
+      deletes,
+      sessions,
+      country
+    ).run();
+
+    if (action && action !== "POLL_READ") {
+      await env.DB.prepare(
+        "INSERT INTO staff_activity_logs (uid, email, role, action, collection, details, op_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(
+        String(user.uid || ""),
+        String(user.email || ""),
+        String(user.role || "doctor"),
+        String(action),
+        String(col || ""),
+        String(details || "").slice(0, 220),
+        Math.max(1, reads + writes + deletes + logins + sessions),
+        nowMs
+      ).run();
+    }
+  } catch (e) {
+    console.warn("Telemetry skipped:", e && e.message);
+  }
+}
+
+function canReadCol(user, col, isSingleGet) {
+  if (user && !user.isAnonymous) return true; // staff (admin, doctor, ta)
+  const publicGetCols = ["students", "courses", "attendance_sessions", "attendance_pins", "attendance_devices"];
+  const publicListCols = ["attendance_sessions", "attendance_records"];
+  if (isSingleGet) return publicGetCols.includes(col);
+  return publicListCols.includes(col);
+}
+
+function canWriteCol(user, col) {
+  if (user && !user.isAnonymous) return true; // staff
+  const studentWriteCols = ["attendance_records", "attendance_devices", "attendance_alerts"];
+  return studentWriteCols.includes(col);
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const jwtSecret = env.JWT_SECRET || "muc-csai-fallback-secret-change-me";
+
+    try {
+      // 1. Health & Server Clock Sync
+      if (path === "/api/health" || path === "/api/time") {
+        return jsonRes({ ok: true, service: "muc-csai-api", serverTimeMs: Date.now() });
+      }
+
+      // 2. One-Time Bootstrap (Seeds Admin + Geo-Exemption 25120905 ONLY if DB is empty)
+      if (path === "/api/bootstrap" && request.method === "POST") {
+        const countRow = await env.DB.prepare("SELECT COUNT(*) as cnt FROM auth_users").first();
+        if (countRow && countRow.cnt > 0) {
+          return jsonRes({ error: "System already bootstrapped." }, 403);
+        }
+        const nowMs = Date.now();
+        const adminUid = "admin_" + randomHex(8);
+        const adminEmail = "csai.dean.admin@muc.edu.eg";
+        const adminPass = "MucCsai@2026#94X!";
+        const passHash = await hashPassword(adminPass);
+
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO auth_users (uid, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)")
+            .bind(adminUid, adminEmail, passHash, "admin", nowMs),
+          env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES (?, ?, ?, ?)")
+            .bind(
+              "doctors",
+              adminUid,
+              JSON.stringify({
+                uid: adminUid,
+                email: adminEmail,
+                name: "مسؤول منظومة كلية حاسبات وذكاء اصطناعي",
+                role: "admin",
+                department: "البرنامج العام — حاسبات وذكاء اصطناعي",
+                createdAt: makeTimestampObj(nowMs),
+              }),
+              nowMs
+            ),
+          env.DB.prepare("INSERT OR REPLACE INTO geo_exemptions (student_id, reason, created_at) VALUES (?, ?, ?)")
+            .bind("25120905", "Developer testing exemption", nowMs),
+        ]);
+
+        return jsonRes({
+          ok: true,
+          message: "CSAI System bootstrapped successfully!",
+          adminEmail,
+          geoExempted: ["25120905"],
+        });
+      }
+
+      // 3. Auth Endpoints
+      if (path === "/api/auth/login" && request.method === "POST") {
+        const { email, password } = await request.json();
+        const cleanEmail = String(email || "").trim().toLowerCase();
+        const row = await env.DB.prepare("SELECT * FROM auth_users WHERE LOWER(email) = ?").bind(cleanEmail).first();
+        if (!row || !(await verifyPassword(String(password || ""), row.password_hash))) {
+          return jsonRes({ error: "auth/invalid-credential", message: "البريد الإلكتروني أو كلمة المرور غير صحيحة." }, 401);
+        }
+        const role = SUPER_ADMIN_EMAILS.includes(cleanEmail) ? "admin" : row.role;
+        const userPayload = { uid: row.uid, email: row.email, role, isAnonymous: false };
+        const token = await signJwt(userPayload, jwtSecret);
+        await trackStaffActivity(env, userPayload, "LOGIN", "auth_users", "تسجيل دخول ناجح للبوابة", { logins: 1 }, request);
+        return jsonRes({ token, user: userPayload });
+      }
+
+      if (path === "/api/auth/anon" && request.method === "POST") {
+        const uid = "anon_" + randomHex(8);
+        const userPayload = { uid, email: null, role: "student", isAnonymous: true };
+        const token = await signJwt(userPayload, jwtSecret, 60 * 60 * 24 * 30);
+        return jsonRes({ token, user: userPayload });
+      }
+
+      if (path === "/api/auth/me" && request.method === "GET") {
+        const user = await getAuthUser(request, env);
+        if (!user) return jsonRes({ user: null }, 401);
+        return jsonRes({ user });
+      }
+
+      if (path === "/api/auth/register" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || caller.role !== "admin") {
+          return jsonRes({ error: "auth/unauthorized", message: "صلاحية الأدمن مطلوبة لإنشاء حساب جديد." }, 403);
+        }
+        const { email, password, role = "doctor" } = await request.json();
+        const cleanEmail = String(email || "").trim().toLowerCase();
+        if (!cleanEmail || !password || String(password).length < 6) {
+          return jsonRes({ error: "auth/weak-password", message: "كلمة المرور يجب أن تكون 6 أحرف على الأقل." }, 400);
+        }
+        const exists = await env.DB.prepare("SELECT uid FROM auth_users WHERE LOWER(email) = ?").bind(cleanEmail).first();
+        if (exists) {
+          return jsonRes({ error: "auth/email-already-in-use", message: "البريد الإلكتروني مستخدم بالفعل." }, 409);
+        }
+        const uid = "usr_" + randomHex(10);
+        const passHash = await hashPassword(String(password));
+        await env.DB.prepare("INSERT INTO auth_users (uid, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(uid, cleanEmail, passHash, role, Date.now())
+          .run();
+        return jsonRes({ user: { uid, email: cleanEmail, role, isAnonymous: false } });
+      }
+
+      if (path === "/api/auth/change-password" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous) return jsonRes({ error: "Unauthorized" }, 401);
+        const { newPassword, currentPassword } = await request.json();
+        if (!newPassword || String(newPassword).length < 6) {
+          return jsonRes({ error: "auth/weak-password", message: "كلمة المرور الجديدة قصيرة جداً." }, 400);
+        }
+        if (currentPassword) {
+          const row = await env.DB.prepare("SELECT password_hash FROM auth_users WHERE uid = ?").bind(caller.uid).first();
+          if (!row || !(await verifyPassword(String(currentPassword), row.password_hash))) {
+            return jsonRes({ error: "auth/wrong-password", message: "كلمة المرور الحالية غير صحيحة." }, 401);
+          }
+        }
+        const newHash = await hashPassword(String(newPassword));
+        await env.DB.prepare("UPDATE auth_users SET password_hash = ? WHERE uid = ?").bind(newHash, caller.uid).run();
+        return jsonRes({ ok: true });
+      }
+
+      // 4. Geo-Exemption Management (Admin Only)
+      if (path === "/api/admin/geo-exemptions") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || caller.role !== "admin") return jsonRes({ error: "Forbidden" }, 403);
+
+        if (request.method === "GET") {
+          const rows = await env.DB.prepare("SELECT student_id, reason, created_at FROM geo_exemptions ORDER BY created_at DESC").all();
+          return jsonRes({ exemptions: rows.results || [] });
+        }
+        if (request.method === "POST") {
+          const { studentId, reason = "" } = await request.json();
+          const cleanId = String(studentId || "").trim();
+          if (!cleanId) return jsonRes({ error: "Missing studentId" }, 400);
+          await env.DB.prepare("INSERT OR REPLACE INTO geo_exemptions (student_id, reason, created_at) VALUES (?, ?, ?)")
+            .bind(cleanId, String(reason), Date.now())
+            .run();
+          return jsonRes({ ok: true, studentId: cleanId });
+        }
+      }
+
+      if (path.startsWith("/api/admin/geo-exemptions/") && request.method === "DELETE") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || caller.role !== "admin") return jsonRes({ error: "Forbidden" }, 403);
+        const sid = decodeURIComponent(path.replace("/api/admin/geo-exemptions/", "")).trim();
+        await env.DB.prepare("DELETE FROM geo_exemptions WHERE student_id = ?").bind(sid).run();
+        return jsonRes({ ok: true });
+      }
+
+      // 5. Anti-Cheat Session Controls (Server-side 6s PIN + 2.5s Visual Pulse + Geo Toggle)
+      if (path === "/api/session/init" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous) return jsonRes({ error: "Unauthorized" }, 401);
+        const { sessionId, courseId, geoEnforced = true } = await request.json();
+        if (!sessionId || !courseId) return jsonRes({ error: "Missing sessionId/courseId" }, 400);
+
+        const pinSecret = randomHex(24);
+        await env.DB.prepare(
+          "INSERT OR REPLACE INTO session_secrets (session_id, course_id, pin_secret, geo_enforced, created_at) VALUES (?, ?, ?, ?, ?)"
+        )
+          .bind(String(sessionId), String(courseId), pinSecret, geoEnforced ? 1 : 0, Date.now())
+          .run();
+        await trackStaffActivity(env, caller, "SESSION_OPEN", "attendance_sessions", `بدء جلسة (${sessionId}) للمقرر (${courseId})`, { writes: 1, sessions: 1 }, request);
+        return jsonRes({ ok: true, sessionId, geoEnforced: Boolean(geoEnforced) });
+      }
+
+      if (path === "/api/session/toggle-geo" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous) return jsonRes({ error: "Unauthorized" }, 401);
+        const { sessionId, geoEnforced } = await request.json();
+        await env.DB.prepare("UPDATE session_secrets SET geo_enforced = ? WHERE session_id = ?")
+          .bind(geoEnforced ? 1 : 0, String(sessionId))
+          .run();
+        return jsonRes({ ok: true, geoEnforced: Boolean(geoEnforced) });
+      }
+
+      if (path.startsWith("/api/session/live-code/") && request.method === "GET") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous) return jsonRes({ error: "Unauthorized" }, 401);
+        const sessionId = decodeURIComponent(path.replace("/api/session/live-code/", "")).trim();
+        let secRow = await env.DB.prepare("SELECT * FROM session_secrets WHERE session_id = ?").bind(sessionId).first();
+        if (!secRow) {
+          // Auto-initialize secret if session was created via generic docs/write
+          const sDoc = await env.DB.prepare("SELECT data FROM docs WHERE col = 'attendance_sessions' AND id = ?").bind(sessionId).first();
+          if (!sDoc) return jsonRes({ error: "Session not found" }, 404);
+          const sData = JSON.parse(sDoc.data);
+          const pinSecret = randomHex(24);
+          await env.DB.prepare("INSERT INTO session_secrets (session_id, course_id, pin_secret, geo_enforced, created_at) VALUES (?, ?, ?, 1, ?)")
+            .bind(sessionId, sData.courseId || "", pinSecret, Date.now())
+            .run();
+          secRow = { session_id: sessionId, course_id: sData.courseId || "", pin_secret: pinSecret, geo_enforced: 1 };
+        }
+
+        const nowMs = Date.now();
+        const pinSlot = Math.floor(nowMs / PIN_WINDOW_MS);
+        const pulseSlot = Math.floor(nowMs / PULSE_WINDOW_MS);
+        const pin = await computePinForSlot(secRow.pin_secret, pinSlot);
+        const pulse = await computePulseForSlot(secRow.pin_secret, pulseSlot);
+
+        return jsonRes({
+          sessionId,
+          pin,
+          pinRemainingMs: PIN_WINDOW_MS - (nowMs % PIN_WINDOW_MS),
+          pulse,
+          pulseRemainingMs: PULSE_WINDOW_MS - (nowMs % PULSE_WINDOW_MS),
+          geoEnforced: secRow.geo_enforced === 1,
+          serverTimeMs: nowMs,
+        });
+      }
+
+      // 6. Secure Server-Side Student Check-in (6s PIN + 2.5s Pulse + Geofencing + Fake GPS Detector)
+      if (path === "/api/attendance/checkin" && request.method === "POST") {
+        const body = await request.json();
+        const {
+          sessionId,
+          studentId,
+          pin,
+          pulseId,
+          lat,
+          lng,
+          accuracy,
+          deviceId,
+          deviceName,
+          method = "PIN_PULSE",
+        } = body;
+
+        const cleanSid = String(studentId || "").trim();
+        const cleanPin = String(pin || "").trim();
+        if (!cleanSid || (!sessionId && !cleanPin)) {
+          return jsonRes({ error: "بيانات التسجيل غير مكتملة." }, 400);
+        }
+
+        // Resolve session by sessionId or active PIN match
+        let targetSessionId = sessionId ? String(sessionId).trim() : "";
+        let secRow = null;
+        const nowMs = Date.now();
+        const curPinSlot = Math.floor(nowMs / PIN_WINDOW_MS);
+        const curPulseSlot = Math.floor(nowMs / PULSE_WINDOW_MS);
+
+        if (targetSessionId) {
+          secRow = await env.DB.prepare("SELECT * FROM session_secrets WHERE session_id = ?").bind(targetSessionId).first();
+        } else if (cleanPin) {
+          // Find active sessions in last 3 hours and match rotating PIN
+          const recentSecrets = await env.DB.prepare("SELECT * FROM session_secrets WHERE created_at >= ?")
+            .bind(nowMs - 3 * 3600 * 1000)
+            .all();
+          for (const row of recentSecrets.results || []) {
+            const p0 = await computePinForSlot(row.pin_secret, curPinSlot);
+            const p1 = await computePinForSlot(row.pin_secret, curPinSlot - 1);
+            if (cleanPin === p0 || cleanPin === p1) {
+              secRow = row;
+              targetSessionId = row.session_id;
+              break;
+            }
+          }
+        }
+
+        if (!secRow || !targetSessionId) {
+          return jsonRes({ error: "الكود غير صحيح أو انتهت صلاحيته (يتجدد كل 6 ثواني)." }, 400);
+        }
+
+        // Verify Session is still active
+        const sessDocRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'attendance_sessions' AND id = ?")
+          .bind(targetSessionId)
+          .first();
+        if (!sessDocRow) return jsonRes({ error: "الجلسة غير موجودة." }, 404);
+        const sessData = JSON.parse(sessDocRow.data);
+        if (sessData.status === "closed" || sessData.finalized) {
+          return jsonRes({ error: "عذراً، تم إغلاق تسجيل الحضور لهذه المحاضرة." }, 400);
+        }
+
+        // Verify 6-second PIN (current + 1 grace window)
+        const validPin0 = await computePinForSlot(secRow.pin_secret, curPinSlot);
+        const validPin1 = await computePinForSlot(secRow.pin_secret, curPinSlot - 1);
+        if (cleanPin !== validPin0 && cleanPin !== validPin1) {
+          return jsonRes({ error: "انتهت صلاحية الـ PIN (6 ثواني) — أدخل الكود الظاهر الآن على الشاشة." }, 400);
+        }
+
+        // Verify 2.5-second Visual Pulse (if provided / required for PIN mode)
+        if (pulseId) {
+          const validPulse0 = await computePulseForSlot(secRow.pin_secret, curPulseSlot);
+          const validPulse1 = await computePulseForSlot(secRow.pin_secret, curPulseSlot - 1);
+          if (pulseId !== validPulse0.id && pulseId !== validPulse1.id) {
+            return jsonRes({ error: "اللون/الشكل المختار غير مطابق للشاشة — اختر الرمز المضيء الآن." }, 400);
+          }
+        }
+
+        // Verify Student Exists & Enrolled
+        const stdRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'students' AND id = ?").bind(cleanSid).first();
+        if (!stdRow) return jsonRes({ error: `الرقم الجامعي (${cleanSid}) غير مقيد في الكلية.` }, 404);
+        const stdData = JSON.parse(stdRow.data);
+        const enrolled = Array.isArray(stdData.enrolledCourses) ? stdData.enrolledCourses : [];
+        if (sessData.courseId && !enrolled.includes(sessData.courseId)) {
+          return jsonRes({ error: "أنت غير مقيد في هذا المقرر الدراسي." }, 403);
+        }
+
+        // Geofencing & Fake GPS Detection (with Server-Side Student ID Exemption)
+        const exemptRow = await env.DB.prepare("SELECT student_id FROM geo_exemptions WHERE student_id = ?").bind(cleanSid).first();
+        const isExempt = Boolean(exemptRow || stdData.geoExempt === true);
+        let suspiciousFlag = false;
+        let suspiciousReasons = [];
+        let distanceMeters = null;
+
+        if (!isExempt && secRow.geo_enforced === 1) {
+          if (typeof lat !== "number" || typeof lng !== "number" || isNaN(lat) || isNaN(lng)) {
+            return jsonRes({ error: "يجب السماح بالوصول للموقع الجغرافي (GPS) للتحقق من وجودك داخل حرم جامعة مايو." }, 400);
+          }
+          const campusLat = Number(env.CAMPUS_LAT || 29.84374);
+          const campusLng = Number(env.CAMPUS_LNG || 31.3613829);
+          const maxRadius = Number(env.CAMPUS_RADIUS_M || 450);
+          distanceMeters = Math.round(haversineMeters(lat, lng, campusLat, campusLng));
+          const accAllowance = Math.min(Number(accuracy) || 0, 150);
+
+          if (distanceMeters - accAllowance > maxRadius) {
+            const distText = distanceMeters >= 1000 ? `${(distanceMeters / 1000).toFixed(2)} كم` : `${distanceMeters} متر`;
+            return jsonRes({
+              error: `أنت خارج حرم جامعة مايو بمسافة (${distText}). لا يمكن تسجيل الحضور إلا من داخل الجامعة.`,
+              distanceMeters,
+            }, 403);
+          }
+
+          // Anti-Spoof Heuristics
+          if (typeof accuracy === "number" && accuracy <= 1.2) {
+            suspiciousFlag = true;
+            suspiciousReasons.push("دقة GPS مثالية بشكل غير طبيعي داخل مبنى");
+          }
+          const cfCountry = request.cf && request.cf.country;
+          if (cfCountry && cfCountry !== "EG") {
+            suspiciousFlag = true;
+            suspiciousReasons.push(`اتصال VPN أو شبكة خارج مصر (${cfCountry})`);
+          }
+        }
+
+        // Save Attendance Record (idempotent per session + student)
+        const recId = `${targetSessionId}_${cleanSid}`;
+        const existingRec = await env.DB.prepare("SELECT id FROM docs WHERE col = 'attendance_records' AND id = ?").bind(recId).first();
+        if (existingRec) {
+          return jsonRes({ ok: true, alreadyRecorded: true, message: "تم تسجيل حضورك مسبقاً في هذه المحاضرة." });
+        }
+
+        const recordObj = {
+          studentId: cleanSid,
+          studentName: stdData.name || cleanSid,
+          courseId: sessData.courseId || "",
+          courseName: sessData.courseName || "",
+          sessionId: targetSessionId,
+          status: "Present",
+          method,
+          deviceId: deviceId || "",
+          deviceName: deviceName || "",
+          distanceMeters,
+          geoExemptUsed: isExempt,
+          suspiciousFlag,
+          suspiciousReasons,
+          recordedAt: makeTimestampObj(nowMs),
+        };
+
+        await env.DB.prepare("INSERT INTO docs (col, id, data, updated_at) VALUES ('attendance_records', ?, ?, ?)")
+          .bind(recId, JSON.stringify(recordObj), nowMs)
+          .run();
+
+        if (suspiciousFlag) {
+          const alertId = `alert_${targetSessionId}_${cleanSid}`;
+          await env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES ('attendance_alerts', ?, ?, ?)")
+            .bind(
+              alertId,
+              JSON.stringify({
+                sessionId: targetSessionId,
+                courseId: sessData.courseId || "",
+                studentId: cleanSid,
+                studentName: stdData.name || cleanSid,
+                type: "SUSPICIOUS_GPS",
+                message: suspiciousReasons.join(" | "),
+                createdAt: makeTimestampObj(nowMs),
+              }),
+              nowMs
+            )
+            .run();
+        }
+
+        return jsonRes({
+          ok: true,
+          recordId: recId,
+          studentName: stdData.name || cleanSid,
+          suspiciousFlag,
+          distanceMeters,
+        });
+      }
+
+      
+      // 6.5 Admin Staff & Cloudflare D1 Live Monitor
+      if (path === "/api/admin/monitor" && request.method === "GET") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || caller.role !== "admin") {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+
+        const [usageRes, logsRes, colCountsRes, staffDocsRes, sessDocsRes, recDocsRes, authUsersRes] = await Promise.all([
+          env.DB.prepare("SELECT * FROM staff_usage ORDER BY last_active_at DESC").all(),
+          env.DB.prepare("SELECT * FROM staff_activity_logs ORDER BY created_at DESC LIMIT 80").all(),
+          env.DB.prepare("SELECT col, COUNT(*) as cnt FROM docs GROUP BY col").all(),
+          env.DB.prepare("SELECT id, data FROM docs WHERE col = 'doctors'").all(),
+          env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_sessions'").all(),
+          env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_records'").all(),
+          env.DB.prepare("SELECT uid, email, role, created_at FROM auth_users").all(),
+        ]);
+
+        const sessionAttendedMap = new Map();
+        const sessionSuspiciousMap = new Map();
+        for (const r of recDocsRes.results || []) {
+          try {
+            const d = JSON.parse(r.data);
+            const sid = d.sessionId || "";
+            if (!sid) continue;
+            const st = String(d.status || "Present").toLowerCase();
+            if (st !== "absent") {
+              sessionAttendedMap.set(sid, (sessionAttendedMap.get(sid) || 0) + 1);
+            }
+            if (d.suspiciousFlag) {
+              sessionSuspiciousMap.set(sid, (sessionSuspiciousMap.get(sid) || 0) + 1);
+            }
+          } catch {}
+        }
+
+        const sessions = [];
+        for (const r of sessDocsRes.results || []) {
+          try {
+            const d = JSON.parse(r.data);
+            if (d.status === "deleted") continue;
+            const actualCount = sessionAttendedMap.get(r.id) || 0;
+            const attendedCount = Math.max(actualCount, Number(d.presentCount) || 0);
+            const startMs = d.startTime && d.startTime.seconds ? d.startTime.seconds * 1000 : 0;
+            sessions.push({
+              id: r.id,
+              courseId: d.courseId || "",
+              courseName: d.courseName || d.courseCode || d.courseId || "—",
+              courseCode: d.courseCode || "",
+              doctorId: d.doctorId || "",
+              doctorName: d.doctorName || d.hostName || "—",
+              hostRole: d.hostRole || (d.sessionType === "section" ? "ta" : "doctor"),
+              sessionType: d.sessionType || (d.hostRole === "ta" ? "section" : "lecture"),
+              lectureNumber: d.lectureNumber || d.sectionNumber || 1,
+              status: d.finalized || d.status === "closed" ? "closed" : "active",
+              startedAtDate: d.startedAtDate || "",
+              startMs,
+              attendedCount,
+              totalEnrolled: Number(d.totalEnrolled) || 0,
+              suspiciousCount: sessionSuspiciousMap.get(r.id) || 0,
+            });
+          } catch {}
+        }
+        sessions.sort((a, b) => (b.startMs || 0) - (a.startMs || 0));
+
+        const staffByUid = new Map();
+        const staffByEmail = new Map();
+        const upsertStaff = (uid, email, patch) => {
+          const cleanEmail = String(email || "").trim().toLowerCase();
+          let obj = (uid && staffByUid.get(uid)) || (cleanEmail && staffByEmail.get(cleanEmail));
+          if (!obj) {
+            obj = {
+              uid: uid || cleanEmail || ("s_" + Math.random().toString(36).slice(2, 8)),
+              email: cleanEmail,
+              name: patch.name || cleanEmail || "عضو هيئة تدريس",
+              role: patch.role || "doctor",
+              loginCount: 0,
+              lastLoginAt: 0,
+              lastActiveAt: 0,
+              readsCount: 0,
+              writesCount: 0,
+              deletesCount: 0,
+              sessionsCount: 0,
+              activeSessionsCount: 0,
+              totalStudentsAttended: 0,
+              lastIpCountry: "",
+            };
+          }
+          Object.assign(obj, patch);
+          if (obj.uid) staffByUid.set(obj.uid, obj);
+          if (obj.email) staffByEmail.set(obj.email, obj);
+          return obj;
+        };
+
+        for (const u of authUsersRes.results || []) {
+          upsertStaff(u.uid, u.email, { uid: u.uid, email: String(u.email || "").toLowerCase(), role: u.role || "doctor" });
+        }
+        for (const r of staffDocsRes.results || []) {
+          try {
+            const d = JSON.parse(r.data);
+            upsertStaff(d.uid || r.id, d.email, {
+              name: d.name || d.fullName || d.email || r.id,
+              role: d.role || "doctor",
+              email: String(d.email || "").toLowerCase(),
+            });
+          } catch {}
+        }
+        for (const u of usageRes.results || []) {
+          upsertStaff(u.uid, u.email, {
+            loginCount: Number(u.login_count) || 0,
+            lastLoginAt: Number(u.last_login_at) || 0,
+            lastActiveAt: Number(u.last_active_at) || 0,
+            readsCount: Number(u.reads_count) || 0,
+            writesCount: Number(u.writes_count) || 0,
+            deletesCount: Number(u.deletes_count) || 0,
+            lastIpCountry: u.last_ip_country || "",
+          });
+        }
+
+        const staffList = Array.from(new Set(staffByUid.values()));
+        for (const s of sessions) {
+          const owner =
+            (s.doctorId && staffByUid.get(s.doctorId)) ||
+            staffList.find((st) => st.name && s.doctorName && st.name.trim() === s.doctorName.trim());
+          if (owner) {
+            owner.sessionsCount += 1;
+            if (s.status === "active") owner.activeSessionsCount += 1;
+            owner.totalStudentsAttended += s.attendedCount;
+          }
+        }
+        staffList.sort((a, b) => (b.lastActiveAt || 0) - (a.lastActiveAt || 0) || b.sessionsCount - a.sessionsCount);
+
+        const collections = (colCountsRes.results || []).map((c) => ({ col: c.col, count: Number(c.cnt) || 0 }));
+        const totalDocs = collections.reduce((acc, x) => acc + x.count, 0);
+        const totalReads = staffList.reduce((acc, x) => acc + x.readsCount, 0);
+        const totalWrites = staffList.reduce((acc, x) => acc + x.writesCount, 0);
+        const totalDeletes = staffList.reduce((acc, x) => acc + x.deletesCount, 0);
+
+        return jsonRes({
+          ok: true,
+          serverTimeMs: Date.now(),
+          quotas: { dailyReadsLimit: 5000000, dailyWritesLimit: 100000, dailyRequestsLimit: 100000 },
+          totals: {
+            totalStaff: staffList.filter((s) => s.role !== "admin").length,
+            loggedInStaff: staffList.filter((s) => s.role !== "admin" && s.loginCount > 0).length,
+            totalSessions: sessions.length,
+            activeSessionsNow: sessions.filter((s) => s.status === "active").length,
+            totalAttended: sessions.reduce((acc, s) => acc + s.attendedCount, 0),
+            totalDocs,
+            totalReads,
+            totalWrites,
+            totalDeletes,
+          },
+          staff: staffList,
+          sessions: sessions.slice(0, 120),
+          collections,
+          recentLogs: logsRes.results || [],
+        });
+      }
+
+      // 7. Generic Firestore-Compatible Document Engine (for Seamless Migration)
+      if (path === "/api/docs/get" && request.method === "POST") {
+        const user = await getAuthUser(request, env);
+        const { col, id } = await request.json();
+        if (!canReadCol(user, col, true)) return jsonRes({ error: "Missing or insufficient permissions." }, 403);
+        const row = await env.DB.prepare("SELECT id, data FROM docs WHERE col = ? AND id = ?").bind(String(col), String(id)).first();
+        await trackStaffActivity(env, user, "POLL_READ", col, "", { reads: 1 }, request);
+        if (!row) return jsonRes({ exists: false, id: String(id), data: null });
+        return jsonRes({ exists: true, id: row.id, data: JSON.parse(row.data) });
+      }
+
+      if (path === "/api/docs/query" && request.method === "POST") {
+        const user = await getAuthUser(request, env);
+        const { col, filters = [], countOnly = false } = await request.json();
+        if (!canReadCol(user, col, false)) return jsonRes({ error: "Missing or insufficient permissions." }, 403);
+
+        if (countOnly && filters.length === 0) {
+          const cRow = await env.DB.prepare("SELECT COUNT(*) as cnt FROM docs WHERE col = ?").bind(String(col)).first();
+          return jsonRes({ count: cRow ? cRow.cnt : 0 });
+        }
+
+        const rows = await env.DB.prepare("SELECT id, data FROM docs WHERE col = ?").bind(String(col)).all();
+        const matched = [];
+        for (const r of rows.results || []) {
+          const parsed = JSON.parse(r.data);
+          let ok = true;
+          for (const f of filters) {
+            if (!matchesFilter(r.id, parsed, f)) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) matched.push({ id: r.id, data: parsed });
+        }
+
+        await trackStaffActivity(env, user, "POLL_READ", col, "", { reads: Math.max(1, matched.length) }, request);
+        if (countOnly) return jsonRes({ count: matched.length });
+        return jsonRes({ docs: matched });
+      }
+
+      if (path === "/api/docs/write" && request.method === "POST") {
+        const user = await getAuthUser(request, env);
+        const { ops = [] } = await request.json();
+        if (!Array.isArray(ops) || ops.length === 0) return jsonRes({ ok: true, count: 0 });
+
+        const nowMs = Date.now();
+        const stmts = [];
+
+        for (const op of ops) {
+          const col = String(op.col || "");
+          const id = String(op.id || randomHex(10));
+          if (!canWriteCol(user, col)) return jsonRes({ error: `Permission denied for ${col}` }, 403);
+
+          if (op.type === "delete") {
+            stmts.push(env.DB.prepare("DELETE FROM docs WHERE col = ? AND id = ?").bind(col, id));
+          } else if (op.type === "set" && !op.merge) {
+            const cleanData = deepMergeDoc({}, op.data || {}, nowMs);
+            stmts.push(
+              env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES (?, ?, ?, ?)")
+                .bind(col, id, JSON.stringify(cleanData), nowMs)
+            );
+          } else {
+            const existing = await env.DB.prepare("SELECT data FROM docs WHERE col = ? AND id = ?").bind(col, id).first();
+            const baseObj = existing ? JSON.parse(existing.data) : {};
+            const merged = deepMergeDoc(baseObj, op.data || {}, nowMs);
+            stmts.push(
+              env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES (?, ?, ?, ?)")
+                .bind(col, id, JSON.stringify(merged), nowMs)
+            );
+          }
+        }
+
+        // Execute in chunks of 80 statements (safe D1 batch limit)
+        for (let i = 0; i < stmts.length; i += 80) {
+          await env.DB.batch(stmts.slice(i, i + 80));
+        }
+
+        if (user && !user.isAnonymous) {
+          let wCnt = 0, dCnt = 0, sOpen = 0;
+          const colsSet = new Set();
+          let specialAction = "DATA_WRITE";
+          let specialDetail = "";
+          for (const op of ops) {
+            colsSet.add(op.col);
+            if (op.type === "delete") dCnt++; else wCnt++;
+            if (op.col === "attendance_sessions" && op.data) {
+              if (op.type === "set" && !op.merge && op.data.status !== "closed") {
+                sOpen++;
+                specialAction = "SESSION_OPEN";
+                specialDetail = `فتح ${op.data.sessionType === "section" ? "سكشن" : "محاضرة"} #${op.data.lectureNumber || ""} — ${op.data.courseName || op.data.courseCode || ""}`;
+              } else if (op.data.status === "closed" || op.data.finalized) {
+                specialAction = "SESSION_CLOSE";
+                specialDetail = `إغلاق جلسة (${op.id})`;
+              }
+            }
+          }
+          const colsStr = Array.from(colsSet).join(", ");
+          if (!specialDetail) specialDetail = `تحديث ${wCnt} وحذف ${dCnt} في (${colsStr})`;
+          await trackStaffActivity(env, user, specialAction, colsStr, specialDetail, { writes: wCnt, deletes: dCnt, sessions: sOpen }, request);
+        }
+        return jsonRes({ ok: true, count: ops.length });
+      }
+
+      return jsonRes({ error: "Not found" }, 404);
+    } catch (err) {
+      return jsonRes({ error: err.message || "Internal server error" }, 500);
+    }
+  },
+};

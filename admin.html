@@ -368,7 +368,7 @@
             <form id="admin-login-form" style="text-align: inherit;">
                 <div class="form-row">
                     <label data-i18n="email">البريد الإلكتروني</label>
-                    <input type="email" id="admin-email" class="form-control" placeholder="admin@muc.edu.eg" required>
+                    <input type="email" id="admin-email" class="form-control" placeholder="csai.dean.admin@muc.edu.eg" required>
                 </div>
                 <div class="form-row">
                     <label data-i18n="password">كلمة المرور</label>
@@ -377,7 +377,7 @@
                 <button type="submit" class="btn-submit mt-2" data-i18n="login_btn"><i class="fa-solid fa-lock"></i> تسجيل الدخول</button>
             </form>
         </div>
-        <div class="auth-credit">تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الهندسة جامعة مايو بالقاهرة</div>
+        <div class="auth-credit">تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الحاسبات والذكاء الاصطناعي جامعة مايو بالقاهرة</div>
     </div>
 
     <!-- 2. واجهة التحكم بعد تسجيل الدخول -->
@@ -422,7 +422,7 @@
             <button class="tab-btn" data-tab="tab-doctors" data-i18n="tab_doctors"><i class="fa-solid fa-user-tie"></i> إدارة أعضاء هيئة التدريس</button>
             <button class="tab-btn" data-tab="tab-analytics"><i class="fa-solid fa-chart-line"></i> إحصائيات ونشاط المنظومة</button>
 <button class="tab-btn" data-tab="tab-devices"><i class="fa-solid fa-mobile-screen-button"></i> الهواتف المربوطة وفك القفل</button>
-            <button class="tab-btn" data-tab="tab-quota"><i class="fa-solid fa-gauge-high"></i> مراقب استهلاك Firebase</button>            
+            <button class="tab-btn" data-tab="tab-quota"><i class="fa-solid fa-gauge-high"></i> مراقب Cloudflare D1</button>            
 
 
 <button id="btn-export-backup" type="button" class="btn-ctrl" style="background:#0F172A; color:#fff; border:1px solid #334155; padding:6px 12px; border-radius:6px; font-weight:700; cursor:pointer;">
@@ -1097,7 +1097,7 @@
             </section>
 
             <!-- ======================================================== -->
-            <!-- التبويب 6: مراقب استهلاك Firebase المحلي (0 تكلفة إضافية) -->
+            <!-- التبويب 6: مراقب Cloudflare D1 المحلي (0 تكلفة إضافية) -->
             <!-- ======================================================== -->
             <section id="tab-quota" class="tab-pane">
                 <div class="layout-grid">
@@ -1105,7 +1105,7 @@
                     <div class="table-filter-bar" style="border-radius: var(--radius); padding: 0.75rem 1rem;">
                         <div class="filter-group">
                             <span style="font-weight: 800; color: var(--muc-primary); font-size: 14px;">
-                                <i class="fa-solid fa-gauge-high"></i> مراقب عمليات Firestore المباشر (تكلفة 0 من الباقة)
+                                <i class="fa-solid fa-gauge-high"></i> مراقب عمليات Cloudflare D1 المباشر (تكلفة 0 من الباقة)
                             </span>
                             <button type="button" id="btn-refresh-quota-ui" class="btn-ctrl" style="background: var(--muc-primary); padding: 5px 12px; border-radius: 6px; font-size: 12px;">
                                 <i class="fa-solid fa-arrows-rotate"></i> تحديث الأرقام
@@ -1126,19 +1126,19 @@
                         <div style="background: #fff; border: 1.5px solid #CBD5E1; border-top: 4px solid #2563EB; border-radius: 10px; padding: 14px; text-align: center;">
                             <span style="font-size: 12px; font-weight: 700; color: #1E40AF; display: block;">📖 قراءات الجلسة (Reads)</span>
                             <strong id="q-stat-reads" style="font-size: 2rem; color: #2563EB; display: block; margin: 4px 0;">0</strong>
-                            <small id="q-stat-reads-pct" style="color: var(--text-sub); font-size: 11px;">0% من حصة الـ 50,000 اليومية</small>
+                            <small id="q-stat-reads-pct" style="color: var(--text-sub); font-size: 11px;">0% من حصة الـ 5,000,000 اليومية</small>
                         </div>
 
                         <div style="background: #fff; border: 1.5px solid #CBD5E1; border-top: 4px solid #D97706; border-radius: 10px; padding: 14px; text-align: center;">
                             <span style="font-size: 12px; font-weight: 700; color: #92400E; display: block;">✍️ كتابات الجلسة (Writes)</span>
                             <strong id="q-stat-writes" style="font-size: 2rem; color: #D97706; display: block; margin: 4px 0;">0</strong>
-                            <small id="q-stat-writes-pct" style="color: var(--text-sub); font-size: 11px;">0% من حصة الـ 20,000 اليومية</small>
+                            <small id="q-stat-writes-pct" style="color: var(--text-sub); font-size: 11px;">0% من حصة الـ 100,000 اليومية</small>
                         </div>
 
                         <div style="background: #fff; border: 1.5px solid #CBD5E1; border-top: 4px solid #DC2626; border-radius: 10px; padding: 14px; text-align: center;">
                             <span style="font-size: 12px; font-weight: 700; color: #991B1B; display: block;">🗑️ عمليات الحذف (Deletes)</span>
                             <strong id="q-stat-deletes" style="font-size: 2rem; color: #DC2626; display: block; margin: 4px 0;">0</strong>
-                            <small style="color: var(--text-sub); font-size: 11px;">من حصة الـ 20,000 اليومية</small>
+                            <small style="color: var(--text-sub); font-size: 11px;">من حصة الـ 100,000 اليومية</small>
                         </div>
 
                         <div style="background: #fff; border: 1.5px solid #CBD5E1; border-top: 4px solid #16A34A; border-radius: 10px; padding: 14px; text-align: center;">
@@ -1199,7 +1199,7 @@
 
         </main>
         <footer class="site-credit">
-            <i class="fa-solid fa-code"></i>تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الهندسة جامعة مايو بالقاهرة<i class="fa-solid fa-code"></i>
+            <i class="fa-solid fa-code"></i>تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الحاسبات والذكاء الاصطناعي جامعة مايو بالقاهرة<i class="fa-solid fa-code"></i>
         </footer>
     </div>
 
@@ -1231,7 +1231,7 @@ function showToast(msg, type = "info") {
     box.appendChild(toast);
     setTimeout(() => { toast.style.opacity = "0"; setTimeout(() => toast.remove(), 300); }, 3500);
 }
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+        import { initializeApp } from "./cf-app.js";
 import { 
     getAuth, 
     signInWithEmailAndPassword, 
@@ -1240,7 +1240,7 @@ import {
     createUserWithEmailAndPassword,
     setPersistence,
     browserSessionPersistence
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+} from "./cf-auth.js";
 import { 
     getFirestore, 
     collection, 
@@ -1259,7 +1259,7 @@ where,
 documentId,
     getCountFromServer,
     serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./cf-firestore.js";
         import { CONFIG } from "./config.js";
 
 import { auth, db } from "./firebase.js";
@@ -1594,7 +1594,7 @@ document.getElementById("btn-remove-last-group")?.addEventListener("click", asyn
                 }
 
                 const cleanEmail = String(user.email || "").trim().toLowerCase();
-                const isSuperAdmin = ["muc.dean.admin@muc.edu.eg", "admin@muc.edu.eg"].includes(cleanEmail);
+                const isSuperAdmin = ["csai.dean.admin@muc.edu.eg", "muc.dean.admin@muc.edu.eg", "admin@muc.edu.eg"].includes(cleanEmail);
                 let role = isSuperAdmin ? "admin" : null;
 
                 try {
@@ -1762,8 +1762,8 @@ document.getElementById("btn-remove-last-group")?.addEventListener("click", asyn
 
             const rPct = ((QuotaTracker.reads / 50000) * 100).toFixed(2);
             const wPct = ((QuotaTracker.writes / 20000) * 100).toFixed(2);
-            document.getElementById("q-stat-reads-pct").innerText = `${rPct}% من حصة الـ 50,000 اليومية`;
-            document.getElementById("q-stat-writes-pct").innerText = `${wPct}% من حصة الـ 20,000 اليومية`;
+            document.getElementById("q-stat-reads-pct").innerText = `${rPct}% من حصة الـ 5,000,000 اليومية`;
+            document.getElementById("q-stat-writes-pct").innerText = `${wPct}% من حصة الـ 100,000 اليومية`;
 
             const allKnownCols = new Set([
                 "students", "courses", "doctors", "attendance_sessions",
@@ -3920,5 +3920,7 @@ document.getElementById("btn-refresh-devices")?.addEventListener("click", loadBo
         
     </script>
 
+<script type="module" src="./csai-anticheat.js"></script>
+<script type="module" src="./csai-admin-monitor.js"></script>
 </body>
 </html>

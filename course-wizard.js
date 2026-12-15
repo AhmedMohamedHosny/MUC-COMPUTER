@@ -4,7 +4,7 @@
  * May University in Cairo (جامعة مايو بالقاهرة)
  */
 
-import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { initializeApp, getApps } from "./cf-app.js";
 import { 
     getFirestore, 
     doc, 
@@ -16,12 +16,12 @@ import {
     writeBatch, 
     serverTimestamp,
     arrayUnion 
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./cf-firestore.js";
 import { 
     getAuth, 
     createUserWithEmailAndPassword, 
     signOut 
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+} from "./cf-auth.js";
 import { CONFIG } from "./config.js";
 
 const defaultApp = getApps().find(a => a.name === "[DEFAULT]") || initializeApp(CONFIG.firebaseConfig);
