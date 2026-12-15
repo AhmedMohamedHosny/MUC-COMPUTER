@@ -25,8 +25,8 @@ export const CONFIG = {
     name: "الفصل الدراسي الأول 2026/2027"
   },
   attendance: {
-    qrRefreshIntervalMs: 6000,
-    pinRefreshIntervalMs: 6000,
+    qrRefreshIntervalMs: 10000,
+    pinRefreshIntervalMs: 10000,
     pulseRefreshIntervalMs: 2500,
     lateThresholdMinutes: 15,
     statuses: {

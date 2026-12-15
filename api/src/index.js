@@ -4,7 +4,7 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
-const PIN_WINDOW_MS = 6000;
+const PIN_WINDOW_MS = 10000;
 const PULSE_WINDOW_MS = 2500;
 const SUPER_ADMIN_EMAILS = ["csai.dean.admin@muc.edu.eg", "admin@muc.edu.eg"];
 
@@ -53,7 +53,7 @@ async function hashPassword(password, saltHex = null) {
   const salt = saltHex || randomHex(16);
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: enc.encode(salt), iterations: 60000, hash: "SHA-256" },
+    { name: "PBKDF2", salt: enc.encode(salt), iterations: 100000, hash: "SHA-256" },
     key,
     256
   );

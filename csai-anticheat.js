@@ -66,7 +66,7 @@ function ensureAntiCheatUI(target) {
       <button type="button" id="csai-geo-toggle-btn" style="padding:6px 14px;border-radius:999px;border:none;font-weight:700;font-size:13px;cursor:pointer;background:#16A34A;color:#fff;">
         📍 نطاق جامعة مايو (450م): مفعّل
       </button>
-      <span style="font-size:12px;color:#94a3b8;font-weight:600;">⚡ PIN كل 6ث • نبض بصري كل 2.5ث</span>
+      <span style="font-size:12px;color:#94a3b8;font-weight:600;">⚡ PIN كل 10ث • نبض بصري كل 2.5ث</span>
     `;
     target.parentNode.insertBefore(geoBar, target);
     document.getElementById("csai-geo-toggle-btn").onclick = () => toggleGeo();
@@ -136,7 +136,7 @@ async function pollLiveCode() {
     currentGeoEnforced = Boolean(data.geoEnforced);
     updateGeoButton();
 
-    const secLeft = Math.max(1, Math.ceil((data.pinRemainingMs || 6000) / 1000));
+    const secLeft = Math.max(1, Math.ceil((data.pinRemainingMs || 10000) / 1000));
     pinBox.innerHTML = `<span>${data.pin}</span><div style="font-size:12px;letter-spacing:0;color:#cbd5e1;margin-top:2px;">يتجدد خلال ${secLeft} ثانية (اضغط للنطق)</div>`;
 
     if (data.pulse && data.pulse.id !== lastPulseId) {
