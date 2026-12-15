@@ -1,0 +1,3151 @@
+/**
+ * MUC Attendance Management System
+ * May University in Cairo (جامعة مايو بالقاهرة)
+ * Master Stylesheet
+ */
+
+:root {
+    /* ألوان الهوية لجامعة مايو مع لمسات احترافية */
+--muc-primary: #7A0C16;       /* أحمر غامق ملكي - جامعة مايو */
+    --muc-primary-hover: #5C080F;
+    --muc-secondary: #93131E;     /* نبيتي متناسق */
+    --muc-accent: #C59B27;
+    --muc-accent-hover: #D4AF37;
+    
+    /* دلالات الحالة */
+    --muc-success: #16A34A;
+    --muc-success-bg: #DCFCE7;
+    --muc-warning: #D97706;
+    --muc-warning-bg: #FEF3C7;
+    --muc-danger: #DC2626;
+    --muc-danger-bg: #FEE2E2;
+    --muc-info: #2563EB;
+    --muc-info-bg: #EFF6FF;
+
+    /* درجات الإكسيل المضغوط */
+    --bg-base: #F1F5F9;
+    --bg-surface: #FFFFFF;
+    --bg-card: #FFFFFF;
+    --bg-table-header: #E2E8F0;
+    --bg-table-zebra: #F8FAFC;
+    --bg-table-hover: #EDF2F7;
+    --border-color: #CBD5E1;
+    --border-cell: #E2E8F0;
+    --text-main: #0F172A;
+    --text-muted: #64748B;
+
+    --fs-base: 12px;
+    --fs-heading: 13.5px;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --transition: all 0.15s ease-in-out;
+}
+
+body.theme-dark,
+[data-theme="dark"] {
+    --bg-base: #0B1120;
+    --bg-surface: #1E293B;
+    --bg-card: #1E293B;
+    --bg-table-header: #0F172A;
+    --bg-table-zebra: #162032;
+    --bg-table-hover: #233147;
+    --border-color: #334155;
+    --border-cell: #1E293B;
+    --text-main: #F8FAFC;
+    --text-muted: #94A3B8;
+    --muc-primary: #991B1B;
+    --primary: #991B1B;
+    --text-sub: #94A3B8;
+    --text-subtle: #64748B;
+}
+
+/* ======================================================== */
+/* الأساسيات وإعادة الضبط (Reset & Base) */
+/* ======================================================== */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Cairo', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+body {
+    background-color: var(--bg-base);
+    color: var(--text-main);
+    line-height: 1.6;
+    overflow-x: hidden;
+    transition: var(--transition);
+}
+
+/* فئات المساعدة السريعة */
+.d-none { display: none !important; }
+.mt-4 { margin-top: 1rem; }
+.mt-6 { margin-top: 1.5rem; }
+.text-subtle { color: var(--text-muted); font-size: 0.88rem; }
+.max-w-700 { max-width: 700px; }
+
+/* ======================================================== */
+/* شاشة تسجيل الدخول (Doctor Login) */
+/* ======================================================== */
+
+
+.auth-card {
+    background: var(--bg-surface);
+    width: 100%;
+    max-width: 380px;
+    padding: 1.8rem 1.6rem;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.5);
+    text-align: center;
+}
+
+.auth-logo {
+    height: 65px;
+    object-fit: contain;
+    margin-bottom: 0.65rem;
+}
+
+.university-title {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: var(--muc-primary);
+}
+
+body.theme-dark .university-title {
+    color: var(--bg-base);
+}
+
+.system-sub {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+
+.badge-portal {
+    display: inline-block;
+    background: var(--muc-accent);
+    color: #FFFFFF;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.25rem 0.85rem;
+    border-radius: var(--radius-full);
+    margin: 0.75rem 0 1.5rem;
+}
+
+.auth-form {
+    text-align: right;
+}
+
+html[dir="ltr"] .auth-form {
+    text-align: left;
+}
+
+.form-group {
+    margin-bottom: 1.25rem;
+}
+
+.form-group label {
+    display: block;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+    color: var(--text-main);
+}
+
+.form-group input, 
+.form-group select, 
+.form-group textarea {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-base);
+    color: var(--text-main);
+    border-radius: var(--radius-md);
+    font-size: 0.95rem;
+    transition: var(--transition);
+}
+
+.form-group input:focus, 
+.form-group select:focus, 
+.form-group textarea:focus {
+    outline: none;
+    border-color: var(--muc-secondary);
+    box-shadow: 0 0 0 3px rgba(19, 64, 116, 0.15);
+}
+
+.password-input-wrapper {
+    position: relative;
+}
+
+.btn-icon-subtle {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+html[dir="ltr"] .btn-icon-subtle {
+    left: auto;
+    right: 10px;
+}
+
+.form-options {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    margin-bottom: 1.5rem;
+}
+
+.link-subtle {
+    color: var(--muc-secondary);
+    text-decoration: none;
+}
+
+.auth-footer {
+    margin-top: 1.5rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border-color);
+    padding-top: 1rem;
+}
+
+/* ======================================================== */
+/* الأزرار الرسمية (Buttons) */
+/* ======================================================== */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.25rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+    border-radius: var(--radius-md);
+    border: none;
+    cursor: pointer;
+    transition: var(--transition);
+    text-decoration: none;
+}
+
+.btn-primary {
+    background-color: var(--muc-primary);
+    color: #FFFFFF;
+}
+
+.btn-primary:hover {
+    background-color: var(--muc-primary-hover);
+    box-shadow: var(--shadow-md);
+}
+
+.btn-primary-accent {
+    background-color: var(--muc-accent);
+    color: #FFFFFF;
+}
+
+.btn-primary-accent:hover {
+    background-color: var(--muc-accent-hover);
+}
+
+.btn-secondary {
+    background-color: var(--border-color);
+    color: var(--text-main);
+}
+
+.btn-danger {
+    background-color: var(--muc-danger);
+    color: #FFFFFF;
+}
+
+.btn-block { width: 100%; }
+.btn-sm { padding: 0.45rem 0.85rem; font-size: 0.82rem; }
+.btn-lg { padding: 0.9rem 1.5rem; font-size: 1.05rem; }
+
+/* ======================================================== */
+/* تخطيط لوحة التحكم (App Layout & Sidebar) */
+/* ======================================================== */
+.app-layout {
+    display: flex;
+    min-height: 100vh;
+}
+
+.sidebar {
+    width: 220px;
+    background: var(--bg-surface);
+    border-left: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    height: 100vh;
+    z-index: 100;
+    transition: var(--transition);
+}
+
+html[dir="ltr"] .sidebar {
+    border-left: none;
+    border-right: 1px solid var(--border-color);
+}
+
+.sidebar-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 0.85rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-logo {
+    height: 36px;
+    object-fit: contain;
+}
+
+.sidebar-brand-text .brand-title {
+    display: block;
+    font-weight: 800;
+    font-size: 12px;
+    color: var(--muc-primary);
+}
+
+body.theme-dark .sidebar-brand-text .brand-title {
+    color: var(--muc-accent);
+}
+
+.sidebar-brand-text .brand-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.sidebar-nav {
+    flex: 1;
+    padding: 0.5rem 0.4rem;
+    overflow-y: auto;
+}
+
+.nav-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.7rem;
+    margin-bottom: 0.2rem;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    transition: var(--transition);
+}
+
+.nav-item i {
+    font-size: 12px;
+    width: 16px;
+    text-align: center;
+}
+
+.nav-item:hover {
+    background-color: var(--bg-table-zebra);
+    color: var(--text-main);
+}
+
+.nav-item.active {
+    background-color: var(--muc-primary);
+    color: #FFFFFF;
+}
+
+.sidebar-doctor-profile {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    border-top: 1px solid var(--border-color);
+    background-color: var(--bg-table-zebra);
+}
+
+.doctor-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--muc-secondary);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+}
+
+.doctor-meta {
+    flex: 1;
+    overflow: hidden;
+}
+
+.doctor-name {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.doctor-dept {
+    font-size: 9.5px;
+    color: var(--text-muted);
+}
+
+
+
+.topbar {
+    height: 48px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 1rem;
+    position: sticky;
+    top: 0;
+    z-index: 90;
+}
+
+.topbar-start {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+}
+
+.btn-icon-menu {
+    display: none;
+    background: none;
+    border: none;
+    font-size: 1.3rem;
+    cursor: pointer;
+    color: var(--text-main);
+}
+
+.header-datetime {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+}
+
+.btn-icon-top {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-base);
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.page-content {
+    flex: 1;
+    padding: 2rem;
+}
+
+.content-view {
+    display: none;
+}
+
+.content-view.active {
+    display: block;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ======================================================== */
+/* كروت الإحصائيات (Stat Cards) */
+/* ======================================================== */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.25rem;
+}
+
+.stat-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.stat-icon-wrap {
+    width: 50px;
+    height: 50px;
+    border-radius: var(--radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+}
+
+.icon-primary { background: #E0E7FF; color: var(--muc-primary); }
+.icon-info { background: var(--muc-info-bg); color: var(--muc-info); }
+.icon-success { background: var(--muc-success-bg); color: var(--muc-success); }
+.icon-danger { background: var(--muc-danger-bg); color: var(--muc-danger); }
+.icon-warning { background: var(--muc-warning-bg); color: var(--muc-warning); }
+
+.stat-info .stat-label {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}
+
+.stat-info .stat-value {
+    font-size: 1.55rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+/* ======================================================== */
+/* جداول إكسيل المنضبطة (Compact Excel Grid) */
+/* ======================================================== */
+.section-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.85rem;
+    margin-bottom: 0.65rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.table-responsive {
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+}
+
+.academic-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+html[dir="ltr"] .academic-table {
+    text-align: left;
+}
+
+.academic-table th {
+    position: sticky;
+    top: 0;
+    background: var(--bg-table-header);
+    color: var(--text-main);
+    font-weight: 700;
+    padding: 5px 8px;
+    border: 1px solid var(--border-color);
+    z-index: 2;
+    font-size: 11px;
+}
+
+.academic-table td {
+    padding: 4.5px 8px;
+    border: 1px solid var(--border-cell);
+}
+
+.academic-table tr:nth-child(even) td {
+    background-color: var(--bg-table-zebra);
+}
+
+.academic-table tr:hover td {
+    background-color: var(--bg-table-hover);
+}
+
+/* شارات الحالة (Badges) */
+.badge {
+    display: inline-block;
+    padding: 0.25rem 0.65rem;
+    border-radius: var(--radius-full);
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.badge-present { background: var(--muc-success-bg); color: var(--muc-success); }
+.badge-late { background: var(--muc-warning-bg); color: var(--muc-warning); }
+.badge-absent { background: var(--muc-danger-bg); color: var(--muc-danger); }
+.badge-excused { background: var(--muc-info-bg); color: var(--muc-info); }
+
+/* ======================================================== */
+/* شاشة عرض الـ QR في قاعة المحاضرات (Dedicated Projector Screen) */
+/* ======================================================== */
+.fullscreen-modal {
+    position: fixed;
+    inset: 0;
+    background: #060D1A;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    padding: 2rem;
+    color: #FFFFFF;
+}
+
+.qr-screen-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 1.25rem;
+}
+
+.qr-brand-meta {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+}
+
+.qr-brand-logo {
+    height: 65px;
+    background: #FFFFFF;
+    padding: 6px;
+    border-radius: var(--radius-md);
+}
+
+.qr-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.btn-control {
+    background: rgba(255, 255, 255, 0.1);
+    border: none;
+    color: #FFFFFF;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-size: 1.1rem;
+}
+
+/* ======================================================== */
+/* شاشة عرض الـ QR في قاعة المحاضرات (Dedicated Projector Screen) */
+/* ======================================================== */
+.qr-screen-body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.15fr 1fr; /* يرجع التوازن الأصلي بالظبط بين المربعين */
+    gap: 2rem;
+    padding-top: 1.5rem;
+    overflow: hidden;
+}
+
+.qr-display-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 2rem;
+}
+
+.qr-code-wrapper {
+    background: #FFFFFF;
+    padding: 1.5rem;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 0 40px rgba(255, 255, 255, 0.15);
+}
+
+.qr-countdown-container {
+    width: 100%;
+    max-width: 380px;
+    margin-top: 1.5rem;
+}
+
+.countdown-bar-wrapper {
+    height: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+}
+
+.countdown-progress-bar {
+    height: 100%;
+    width: 100%;
+    background: var(--muc-accent);
+    transition: width 1s linear;
+}
+
+.countdown-text-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.95rem;
+}
+
+.qr-instructions {
+    margin-top: 1.25rem;
+    font-size: 0.95rem;
+    color: #94A3B8;
+}
+
+/* المربع الصغير على اليمين (Live Feed Box) */
+.qr-live-feed-box {
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    padding: 1.25rem;
+    overflow: hidden;
+}
+
+.live-feed-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.live-pulse {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    background: var(--muc-success);
+    box-shadow: 0 0 10px var(--muc-success);
+    display: inline-block;
+    animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+    0% { transform: scale(0.9); opacity: 0.7; }
+    50% { transform: scale(1.3); opacity: 1; }
+    100% { transform: scale(0.9); opacity: 0.7; }
+}
+
+/* شبكة الأسماء المدمجة داخل المربع الأيمن بعرض محدد */
+.live-feed-list {
+    flex: 1;
+    overflow-y: auto;
+    margin-top: 0.75rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); /* كروت ملمومة بعرض محدد جنب بعض */
+    gap: 6px;
+    align-content: start;
+    padding-inline-end: 4px;
+}
+
+/* شكل كارت الطالب المدمج مع الـ ID */
+.live-student-pill {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 4px 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.2s;
+    height: 38px;
+}
+
+.live-student-pill:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--muc-success);
+}
+
+.live-std-num {
+    font-size: 10px;
+    font-weight: 800;
+    color: #94A3B8;
+    min-width: 16px;
+    text-align: center;
+    font-family: monospace;
+}
+
+.live-std-icon {
+    color: #22C55E;
+    font-size: 10px;
+    flex-shrink: 0;
+}
+
+.live-std-info {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex: 1;
+    line-height: 1.15;
+}
+
+.live-std-name {
+    font-size: 10px;
+    font-weight: 700;
+    color: #FFFFFF;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.live-std-id {
+    font-size: 8.5px;
+    color: #94A3B8;
+    font-family: monospace;
+    letter-spacing: 0.3px;
+}
+
+.live-student-pill .btn-cancel-live-attendance {
+    opacity: 0;
+    position: absolute;
+    inset-inline-end: 2px;
+    background: #DC2626;
+    border: none;
+    color: #FFFFFF;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    transition: opacity 0.15s ease;
+}
+
+.live-student-pill:hover .btn-cancel-live-attendance {
+    opacity: 1;
+}
+
+/* ======================================================== */
+/* شاشة هاتف الطالب (Student Mobile Check-in) */
+/* ======================================================== */
+.student-viewport {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0F172A;
+    padding: 1.25rem;
+}
+
+.student-card {
+    background: var(--bg-surface);
+    width: 100%;
+    max-width: 420px;
+    border-radius: var(--radius-lg);
+    padding: 2.25rem 1.75rem;
+    box-shadow: var(--shadow-lg);
+    text-align: center;
+}
+
+.student-logo {
+    height: 70px;
+    object-fit: contain;
+    margin-bottom: 0.75rem;
+}
+
+.student-session-badge {
+    background: var(--muc-info-bg);
+    color: var(--muc-secondary);
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 0.35rem 0.85rem;
+    border-radius: var(--radius-full);
+    margin: 0.5rem auto 1.5rem;
+    display: inline-block;
+}
+
+.student-receipt {
+    background: var(--bg-base);
+    border-radius: var(--radius-md);
+    padding: 1rem;
+    margin-top: 1.25rem;
+    text-align: right;
+}
+
+html[dir="ltr"] .student-receipt {
+    text-align: left;
+}
+
+.receipt-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.45rem 0;
+    border-bottom: 1px dashed var(--border-color);
+    font-size: 0.88rem;
+}
+
+.status-icon-circle {
+    width: 65px;
+    height: 65px;
+    border-radius: var(--radius-full);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    margin: 0 auto 1rem;
+}
+
+.status-icon-circle.success { background: var(--muc-success-bg); color: var(--muc-success); }
+.status-icon-circle.error { background: var(--muc-danger-bg); color: var(--muc-danger); }
+
+/* ======================================================== */
+/* النوافذ المنبثقة (Modals & Toasts) */
+/* ======================================================== */
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2500 !important;
+    padding: 1.5rem;
+}
+
+.modal-card {
+    background: var(--bg-card);
+    width: 100%;
+    max-width: 520px;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.modal-body {
+    padding: 1.5rem;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+.toast-container {
+    position: fixed;
+    bottom: 25px;
+    left: 25px;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+html[dir="rtl"] .toast-container {
+    left: auto;
+    right: 25px;
+}
+
+.toast {
+    background: var(--bg-surface);
+    color: var(--text-main);
+    border-radius: var(--radius-md);
+    padding: 0.85rem 1.25rem;
+    box-shadow: var(--shadow-lg);
+    border-right: 4px solid var(--muc-primary);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.9rem;
+    animation: toastIn 0.3s ease;
+}
+
+@keyframes toastIn {
+    from { opacity: 0; transform: translateY(15px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ======================================================== */
+/* ورقة التقارير الرسمية والطباعة (Print Document) */
+/* ======================================================== */
+.report-document-paper {
+    background: #FFFFFF;
+    color: #000000;
+    padding: 2.5rem;
+    border: 1px solid #D1D5DB;
+    border-radius: var(--radius-md);
+}
+
+.report-official-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.report-logo {
+    height: 75px;
+    object-fit: contain;
+}
+
+.report-divider {
+    border: 0;
+    height: 2px;
+    background: var(--muc-primary);
+    margin: 1.25rem 0;
+}
+
+.report-title {
+    text-align: center;
+    margin-bottom: 1.5rem;
+    font-size: 1.2rem;
+}
+
+@media print {
+    body * { visibility: hidden; }
+    #printable-report-area, #printable-report-area * { visibility: visible; }
+    #printable-report-area {
+        position: absolute;
+        inset: 0;
+        border: none;
+        padding: 0;
+    }
+}
+
+/* ======================================================== */
+/* التجاوب مع مختلف الشاشات (Responsive) */
+/* ======================================================== */
+@media (max-width: 1024px) {
+    .qr-screen-body {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .sidebar {
+        top: 0;
+        inset-inline-start: 0;
+        transform: translateX(100%);
+    }
+    html[dir="ltr"] .sidebar {
+        transform: translateX(-100%);
+    }
+    .sidebar.open,
+    html[dir="ltr"] .sidebar.open,
+    html[dir="rtl"] .sidebar.open {
+        transform: translateX(0) !important;
+    }
+    .main-wrapper {
+        margin-right: 0 !important;
+        margin-left: 0 !important;
+    }
+    .btn-icon-menu {
+        display: block;
+    }
+}
+/* ======================================================== */
+/* 🔄 شاشة التحميل الدائرية الاحترافية (1% إلى 100%) */
+/* ======================================================== */
+.login-loader-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 17, 32, 0.88);
+    backdrop-filter: blur(10px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 99999;
+    color: #FFFFFF;
+    animation: fadeInLoader 0.25s ease-out;
+}
+
+@keyframes fadeInLoader {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.circular-loader-wrapper {
+    position: relative;
+    width: 110px;
+    height: 110px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1rem;
+}
+
+.circular-loader-svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.loader-bg-circle {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.1);
+    stroke-width: 8;
+}
+
+.loader-progress-circle {
+    fill: none;
+    stroke: var(--muc-accent, #C59B27);
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-dasharray: 283;
+    stroke-dashoffset: 283;
+    transition: stroke-dashoffset 0.03s linear;
+}
+
+.loader-percent-text {
+    position: absolute;
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #FFFFFF;
+    font-family: monospace, 'Cairo', sans-serif;
+}
+
+.loader-status-text {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #CBD5E1;
+    letter-spacing: 0.3px;
+}
+/* ===== إضافات المرحلة 3 ===== */
+:root {
+    --radius-lg: 12px;
+    --radius-full: 999px;
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.12);
+    --shadow-lg: 0 12px 30px rgba(0, 0, 0, 0.2);
+}
+
+.mobile-only { display: none; }
+@media (max-width: 768px) { .mobile-only { display: inline-flex; } }
+
+.modal-header .btn-icon-subtle,
+.sidebar-header .btn-icon-subtle { position: static; transform: none; }
+
+.card-header-flex { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.courses-cards-grid, .lectures-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.analytics-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
+.chart-container { position: relative; height: 320px; }
+
+.filters-bar { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+.filter-item select, .filter-item input {
+    padding: 0.55rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-md);
+    background: var(--bg-base); color: var(--text-main); font-size: 0.9rem;
+}
+
+.matrix-cell { text-align: center; cursor: pointer; min-width: 44px; height: 30px; font-weight: 800; }
+.matrix-cell:hover { outline: 2px solid var(--muc-accent); outline-offset: -2px; }
+.cell-present { color: #16A34A; background: rgba(22, 163, 74, 0.08); font-size: 1.05rem; }
+.cell-late { color: #D97706; background: rgba(217, 119, 6, 0.10); }
+.cell-excused { color: #2563EB; background: rgba(37, 99, 235, 0.08); }
+.cell-absent { background: rgba(220, 38, 38, 0.04); }
+/* ======================================================== */
+/* 🌟 لمسات وأنيميشن إبداعية لمنظومة جامعة مايو (Creative Animations) */
+/* ======================================================== */
+
+.auth-wrapper {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(rgba(15, 23, 42, 0.75), rgba(122, 12, 22, 0.75)), url('may.jpg') no-repeat center center fixed !important;
+    background-size: cover !important;
+    background-position: center !important;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+}
+/* عشان على الموبايل تفضل متناسقة وماتتمطش بالطول */
+@media (max-width: 768px) {
+    .auth-wrapper {
+        background-size: cover !important;
+    }
+}
+
+@keyframes royalMeshMove {
+    0% { background-position: 0% 20%; }
+    50% { background-position: 100% 80%; }
+    100% { background-position: 50% 100%; }
+}
+
+/* 2. ظهور وانسيابية كارت تسجيل الدخول مع طفو خفيف (Floating Card) */
+.auth-card {
+    animation: cardSmoothEntrance 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards,
+               cardGentleFloat 5s ease-in-out infinite alternate !important;
+    border: 1px solid rgba(197, 155, 39, 0.25) !important; /* لمسة إطار ذهبي رقيق */
+    box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.5), 
+                0 0 30px rgba(197, 155, 39, 0.12) !important;
+    backdrop-filter: blur(10px);
+}
+
+@keyframes cardSmoothEntrance {
+    0% {
+        opacity: 0;
+        transform: translateY(35px) scale(0.96);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes cardGentleFloat {
+    0% { transform: translateY(0); }
+    100% { transform: translateY(-7px); }
+}
+
+/* 3. بريق وشعاع ذهبي يمر على زر تسجيل الدخول (Golden Shimmer Button) */
+.btn-primary, #btn-login-submit {
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.btn-primary::after, #btn-login-submit::after {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -60%;
+    width: 30%;
+    height: 200%;
+    background: linear-gradient(
+        60deg, 
+        rgba(255, 255, 255, 0) 0%, 
+        rgba(197, 155, 39, 0.45) 50%, 
+        rgba(255, 255, 255, 0.75) 60%, 
+        rgba(255, 255, 255, 0) 100%
+    );
+    transform: rotate(25deg);
+    animation: goldenShineSweep 3.5s infinite ease-in-out;
+}
+
+.btn-primary:hover {
+    filter: brightness(1.08);
+}
+
+@keyframes goldenShineSweep {
+    0%, 30% { left: -60%; }
+    70%, 100% { left: 140%; }
+}
+
+.btn-primary:hover, #btn-login-submit:hover {
+    transform: translateY(-2px) scale(1.01);
+    box-shadow: 0 10px 20px -5px rgba(122, 12, 22, 0.5), 
+                0 0 15px rgba(197, 155, 39, 0.4) !important;
+}
+
+/* 4. نبض أنيق وتوهج خفيف للبادج الذهبي (Breathing Gold Badge) */
+.badge-portal {
+    box-shadow: 0 0 14px rgba(197, 155, 39, 0.35);
+    animation: goldPulse 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes goldPulse {
+    0% {
+        box-shadow: 0 0 8px rgba(197, 155, 39, 0.25);
+        transform: scale(1);
+    }
+    100% {
+        box-shadow: 0 0 20px rgba(197, 155, 39, 0.6);
+        transform: scale(1.03);
+    }
+}
+
+/* 5. تفاعل الحقول عند الكتابة (Interactive Input Glow) */
+.form-group input:focus {
+    border-color: var(--muc-primary) !important;
+    box-shadow: 0 0 0 3px rgba(122, 12, 22, 0.12),
+                0 0 12px rgba(197, 155, 39, 0.25) !important;
+    transform: translateY(-1px);
+}
+
+
+/* اسم الطالب */
+.col-student-name {
+    font-weight: 500 !important;
+    color: var(--text-main) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+/* إصلاح الشكل العام */
+.topbar { height: auto !important; min-height: 76px; align-items: center; }
+.page-title-box h2 { margin: 0; line-height: 1.3; }
+.stats-grid { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 1300px) { .stats-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+.stat-card { padding: 1rem 1.1rem; gap: 0.9rem; }
+/* قايمة الدكتور المبسطة */
+.nav-item[data-view="courses"],
+.nav-item[data-view="lectures"],
+.nav-item[data-view="attendance"],
+.nav-item[data-view="students"],
+.nav-item[data-view="reports"],
+.nav-item[data-view="analytics"] { display: none; }
+
+/* توحيد خلفية جميع خلايا جدول الحضور بما فيها الأعمدة الأخيرة */
+#table-matrix-sheet td {
+    background-color: inherit;
+}
+
+#table-matrix-sheet tr.row-ok td   { background-color: #DCFCE7 !important; color: #0F172A; }
+#table-matrix-sheet tr.row-abs1 td { background-color: #FEF9C3 !important; color: #0F172A; }
+#table-matrix-sheet tr.row-abs2 td { background-color: #FED7AA !important; color: #0F172A; }
+#table-matrix-sheet tr.row-abs3 td { background-color: #FECACA !important; color: #0F172A; }
+
+/* منع أي عمود أخير من فرض خلفية بيضاء */
+#table-matrix-sheet td:nth-last-child(-n+6) {
+    background-color: inherit;
+}
+.legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-inline: 4px 2px; vertical-align: middle; }
+/* مقاسات إكسيل منضبطة تتسع للشاشة الطبيعية 100% */
+html { font-size: 13.5px; }
+.sidebar { width: 240px; }
+.main-wrapper { 
+    margin-right: 240px; 
+    max-width: calc(100vw - 240px);
+    overflow-x: hidden;
+}
+html[dir="ltr"] .main-wrapper { margin-right: 0; margin-left: 240px; }
+.nav-item { padding: 0.55rem 0.85rem; font-size: 0.88rem; gap: 0.65rem; }
+.nav-item i { font-size: 0.95rem; width: 20px; }
+.sidebar-brand-text .brand-title { font-size: 0.88rem; }
+.page-content { padding: 1rem 1.25rem; }
+.section-card { padding: 0.85rem 1rem; }
+.academic-table { font-size: 0.82rem; }
+.academic-table th { padding: 6px 8px; font-size: 0.82rem; }
+.academic-table td { padding: 5px 8px; }
+.matrix-cell { min-width: 34px; height: 28px; font-size: 0.95rem; padding: 2px !important; }
+.courses-cards-grid, .lectures-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
+.lectures-grid .section-card { margin-bottom: 0; }
+.btn-sm { padding: 0.4rem 0.75rem; font-size: 0.82rem; }
+/* سطر الاعتماد */
+.site-credit {
+    text-align: center;
+    padding: 0.9rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--muc-primary);
+    letter-spacing: 0.3px;
+    border-top: 2px solid var(--muc-accent);
+    background: var(--bg-surface);
+}
+.site-credit i { color: var(--muc-accent); margin-inline: 6px; }
+body.theme-dark .site-credit { color: var(--muc-accent); }
+
+/* على الشاشات الملونة (الدخول + الطالب + الـ QR) */
+.credit-on-dark {
+    text-align: center;
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #E5C158;
+    background: transparent;
+    border-top: 1px solid rgba(197, 155, 39, 0.35);
+}
+.credit-on-dark i { margin-inline: 6px; }
+
+/* شاشة الدخول: السطر يثبت أسفل الصفحة */
+.auth-wrapper { flex-direction: column; }
+.auth-wrapper .credit-on-dark {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+}
+
+/* الشاشة الرئيسية: السطر يبقى في آخر المحتوى */
+.main-wrapper .site-credit { margin-top: auto; }
+
+/* شاشة الـ QR */
+.fullscreen-modal .credit-on-dark { margin-top: 1rem; }
+
+@media print { .site-credit, .credit-on-dark { display: none !important; } }
+.doctor-avatar { width: 42px; height: 42px; overflow: hidden; flex-shrink: 0; }
+.doctor-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.cell-na { text-align: center; color: #94A3B8; background: rgba(148,163,184,.12); }
+/* المرحلة 3: تنسيقات شيت الدرجات المضغوط المنضبط هندسياً */
+#table-grades-sheet {
+    table-layout: auto;
+    width: max-content !important;
+    min-width: 100%;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+}
+
+#table-grades-sheet th {
+    padding: 6px 8px !important;
+    font-size: 11px !important;
+    text-align: center;
+    vertical-align: middle;
+    background: var(--bg-table-header) !important;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    border-inline-end: 1px solid var(--border-cell);
+    border-bottom: 1px solid var(--border-cell);
+}
+
+#table-grades-sheet td {
+    padding: 4px 6px !important;
+    font-size: 11.5px !important;
+    vertical-align: middle;
+    border-inline-end: 1px solid var(--border-cell);
+    border-bottom: 1px solid var(--border-cell);
+    background: var(--bg-surface);
+}
+
+/* خانة إدخال الدرجات: مدمجة تماماً في منتصف الخلية */
+.grade-input {
+    width: 50px !important;
+    height: 26px !important;
+    padding: 2px !important;
+    text-align: center !important;
+    font-weight: 800 !important;
+    font-size: 12px !important;
+    color: var(--muc-primary) !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 4px !important;
+    background: #FFFFFF !important;
+    outline: none !important;
+    margin: 0 auto;
+    display: block;
+}
+
+.grade-input:focus {
+    border-color: var(--muc-primary) !important;
+    background: #FEF3C7 !important;
+    box-shadow: 0 0 0 2px rgba(122, 12, 22, 0.15) !important;
+}
+
+.btn-del-col {
+    cursor: pointer;
+    color: #DC2626;
+    margin-inline-start: 3px;
+    font-size: 10px;
+}
+
+.col-total {
+    background: #DCFCE7 !important;
+    color: #15803D !important;
+    font-weight: 800 !important;
+    font-size: 12px !important;
+    text-align: center !important;
+    width: 65px !important;
+}
+
+
+/* ضبط مساحة العمل 100% بدون خروج الكلام وبدون شريط تمرير سفلي زائد */
+.main-wrapper {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 100vh !important;
+    margin-inline-start: 240px !important;
+    margin-inline-end: 0 !important;
+    width: calc(100% - 240px) !important;
+    max-width: calc(100% - 240px) !important;
+    overflow-x: hidden !important;
+}
+
+@media (max-width: 768px) {
+    .main-wrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-inline-start: 0 !important;
+    }
+}
+
+.page-content {
+    flex: 1 0 auto !important;
+    width: 100% !important;
+    padding: 1.25rem 1.5rem !important;
+}
+
+.site-credit {
+    width: 100% !important;
+    text-align: center !important;
+    padding: 1.2rem 1rem !important;
+    font-size: 0.82rem !important;
+    font-weight: 700;
+    color: var(--muc-primary) !important;
+    background: var(--bg-surface) !important;
+    border-top: 1px solid var(--border-color) !important;
+    margin-top: auto !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px !important;
+}
+/* ======================================================== */
+/* كلاسات النوافذ والشبكة والحقول المفقودة (حل البند 39) */
+/* ======================================================== */
+.form-control {
+    width: 100%;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    background: #FFFFFF;
+    color: #0F172A;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+}
+
+.form-control:focus {
+    border-color: var(--muc-primary);
+    box-shadow: 0 0 0 3px rgba(122, 12, 22, 0.12);
+}
+
+.form-row {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    align-items: center;
+}
+
+.grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+}
+
+.col-6 {
+    flex: 1;
+}
+
+.btn-icon-logout {
+    background: none;
+    border: none;
+    color: #EF4444;
+    cursor: pointer;
+    font-size: 1rem;
+    padding: 6px;
+    border-radius: 4px;
+    transition: background 0.2s;
+}
+
+.btn-icon-logout:hover {
+    background: #FEE2E2;
+}
+
+.tag-group {
+    background: #FDF2F2 !important;
+    color: #7A0C16 !important;
+    border: 1px solid #FECACA !important;
+    font-weight: 700;
+}
+/* ======================================================== */
+/* تصغير وتنسيق شاشة تسجيل الدخول لتصبح مدمجة (Compact Login) */
+/* ======================================================== */
+.auth-card {
+    max-width: 310px !important;       /* تقليل عرض الكارت */
+    padding: 1rem 1.25rem !important;   /* تقليل الهوامش الداخلية */
+}
+
+.auth-logo {
+    height: 45px !important;           /* تصغير الشعار */
+    margin-bottom: 0.3rem !important;
+}
+
+.university-title {
+    font-size: 1.15rem !important;     /* تصغير عنوان الجامعة */
+}
+
+.system-sub {
+    font-size: 0.78rem !important;
+}
+
+.badge-portal {
+    font-size: 0.7rem !important;
+    padding: 0.2rem 0.65rem !important;
+    margin: 0.4rem 0 0.8rem !important; /* تقليل المسافة أسفل البادج */
+}
+
+.form-group {
+    margin-bottom: 0.7rem !important;  /* تقليل المسافات بين الحقول */
+}
+
+.form-group label {
+    font-size: 0.78rem !important;
+    margin-bottom: 0.25rem !important;
+}
+
+.form-group input {
+    padding: 0.48rem 0.7rem !important; /* تصغير ارتفاع حقول الإدخال */
+    font-size: 0.82rem !important;
+}
+
+.form-options {
+    font-size: 0.75rem !important;
+    margin-bottom: 0.85rem !important;
+}
+
+.btn-primary, #btn-login-submit {
+    padding: 0.5rem 1rem !important;    /* تصغير زر الدخول */
+    font-size: 0.85rem !important;
+}
+
+.auth-footer {
+    margin-top: 0.85rem !important;
+    padding-top: 0.6rem !important;
+    font-size: 0.72rem !important;
+}
+/* ======================================================== */
+/* 🚨 تصميم رادار القفشات والغش الأكاديمي المضحك */
+/* ======================================================== */
+.radar-alert-box {
+    position: absolute;
+    bottom: 35px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 90%;
+    max-width: 820px;
+    background: linear-gradient(135deg, rgba(127, 29, 29, 0.98), rgba(69, 10, 10, 0.98));
+    border: 2px solid #E5C158;
+    border-radius: 12px;
+    box-shadow: 0 0 35px rgba(220, 38, 38, 0.7), 0 0 15px rgba(229, 193, 88, 0.5);
+    z-index: 2000;
+    padding: 1rem 1.4rem;
+    color: #FFFFFF;
+    animation: radarSlideUp 0.4s ease-out;
+}
+
+@keyframes radarSlideUp {
+    from { opacity: 0; transform: translate(-50%, 30px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.radar-content {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    position: relative;
+}
+
+.radar-icon-pulse {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #DC2626;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6rem;
+    color: #FFFFFF;
+    box-shadow: 0 0 20px #DC2626;
+    animation: radarPulseAnim 1s infinite alternate;
+    flex-shrink: 0;
+}
+
+@keyframes radarPulseAnim {
+    0% { transform: scale(0.92); opacity: 0.8; }
+    100% { transform: scale(1.1); opacity: 1; box-shadow: 0 0 28px #EF4444; }
+}
+
+.radar-text-box {
+    flex: 1;
+}
+
+.radar-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.25rem;
+}
+
+.radar-badge {
+    background: #E5C158;
+    color: #450A0A;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 4px;
+}
+
+.radar-time {
+    font-size: 11px;
+    color: #CBD5E1;
+}
+
+#radar-main-msg {
+    font-size: 1rem;
+    font-weight: 800;
+    margin-bottom: 0.15rem;
+    line-height: 1.4;
+}
+
+.radar-joke {
+    font-size: 0.88rem;
+    color: #FEF08A;
+    font-weight: 600;
+}
+
+.btn-close-radar {
+    background: rgba(255, 255, 255, 0.15);
+    border: none;
+    color: #FFFFFF;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 12px;
+    transition: 0.2s;
+    align-self: flex-start;
+}
+
+.btn-close-radar:hover {
+    background: #DC2626;
+}
+
+/* هزة التنبيه الدرامية */
+@keyframes radarShake {
+    0%, 100% { transform: translate(-50%, 0); }
+    20%, 60% { transform: translate(calc(-50% - 6px), 0); }
+    40%, 80% { transform: translate(calc(-50% + 6px), 0); }
+}
+
+.radar-shake-anim {
+    animation: radarShake 0.45s ease-in-out !important;
+}
+
+/* ======================================================== */
+/* 🚀 أنيميشن طيران وتجديد رمز الـ QR الهيكلي (QR Fly Transition) */
+/* ======================================================== */
+.qr-fly-out {
+    animation: qrFlyOutAnim 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+}
+
+.qr-fly-in {
+    animation: qrFlyInAnim 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards !important;
+}
+
+@keyframes qrFlyOutAnim {
+    0% {
+        opacity: 1;
+        transform: scale(1) translateY(0) rotate(0deg);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(0.3) translateY(-60px) rotate(-12deg);
+    }
+}
+
+@keyframes qrFlyInAnim {
+    0% {
+        opacity: 0;
+        transform: scale(0.4) translateY(60px) rotate(12deg);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) translateY(0) rotate(0deg);
+    }
+}
+/* زرار "اسأل طلابك" الدائري المتوهج */
+.btn-ask-circle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: linear-gradient(135deg, #C59B27, #D4AF37);
+    color: #450A0A !important;
+    font-weight: 800 !important;
+    font-size: 0.82rem;
+    padding: 0.35rem 0.95rem;
+    border-radius: 50px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+    box-shadow: 0 0 16px rgba(197, 155, 39, 0.4);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.btn-ask-circle:hover {
+    transform: scale(1.04);
+    box-shadow: 0 0 24px rgba(197, 155, 39, 0.7);
+}
+
+.live-feed-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.btn-ask-circle:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 28px rgba(197, 155, 39, 0.75);
+}
+
+/* كروت الفائزين بالسؤال */
+.winner-card {
+    background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.9));
+    border: 2px solid #C59B27;
+    border-radius: 14px;
+    padding: 0.85rem 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    animation: winnerSlam 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes winnerSlam {
+    from { opacity: 0; transform: scale(0.6) translateY(-20px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+/* ======================================================== */
+/* 📑 تنسيقات خطاب الشؤون الرسمي المتطابق مع صورة شيت الكلية */
+/* ======================================================== */
+.print-only {
+    display: none;
+}
+
+@media print {
+    body * {
+        visibility: hidden !important;
+    }
+    
+    #official-warning-print-view,
+    #official-warning-print-view * {
+        visibility: visible !important;
+    }
+
+    #official-warning-print-view {
+        display: block !important;
+        position: absolute;
+        inset: 0;
+        top: 0;
+        left: 0;
+        width: 100%;
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 1.5cm 1.2cm !important;
+        font-family: 'Inter', 'Cairo', sans-serif !important;
+    }
+
+    .official-sheet-container {
+        border: 2px solid #000;
+        padding: 12px;
+    }
+
+    /* الهيدر الثلاثي المماثل للصورة الورقية */
+    .official-top-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #000;
+        padding-bottom: 10px;
+        margin-bottom: 8px;
+    }
+
+    .header-left, .header-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 25%;
+    }
+
+    .header-right {
+        justify-content: flex-end;
+        text-align: right;
+    }
+
+    .muc-header-logo, .faculty-header-logo {
+        height: 52px;
+        object-fit: contain;
+    }
+
+    .uni-name-text strong, .faculty-name-text strong {
+        display: block;
+        font-size: 11px;
+        font-weight: 900;
+        letter-spacing: 0.5px;
+    }
+
+    .uni-name-text span, .faculty-name-text span {
+        font-size: 9px;
+        font-weight: 700;
+        color: #333;
+    }
+
+    .header-center {
+        text-align: center;
+        width: 50%;
+    }
+
+    .course-header-title {
+        font-size: 16px;
+        font-weight: 900;
+        margin: 0;
+        text-transform: uppercase;
+    }
+
+    .course-header-code {
+        font-size: 13px;
+        font-weight: 800;
+        display: block;
+        margin-bottom: 2px;
+    }
+
+    .cohort-header-title {
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 2px;
+    }
+
+    .sheet-purpose-title {
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 800;
+        border-bottom: 1.5px solid #000;
+        padding-bottom: 1px;
+    }
+
+    /* جدول البيانات الوصفية */
+    .official-meta-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 10px;
+        font-size: 11px;
+    }
+
+    .official-meta-table td {
+        border: 1px solid #000;
+        padding: 5px 8px;
+        background: #f8fafc !important;
+    }
+
+    /* جدول رصد الطلاب */
+    .official-records-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11.5px;
+    }
+
+    .official-records-table th, 
+    .official-records-table td {
+        border: 1px solid #000;
+        padding: 6px 8px;
+    }
+
+    .official-records-table th {
+        background: #e2e8f0 !important;
+        font-weight: 800;
+        text-align: center;
+    }
+
+    /* التوقيعات */
+    .official-signatures-footer {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 35px;
+        padding: 0 15px;
+    }
+
+    .sig-box {
+        text-align: center;
+        width: 30%;
+    }
+
+    .sig-box span {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        margin-bottom: 30px;
+    }
+
+    .sig-box strong {
+        display: block;
+        font-size: 12px;
+        border-top: 1px dotted #000;
+        padding-top: 5px;
+    }
+}
+/* ======================================================== */
+/* 🖨️ تنسيقات الطباعة الرسمية المغلقة والمحكمة */
+/* ======================================================== */
+@page {
+    size: A4 portrait;
+    margin: 6mm 7mm;
+}
+
+@media print {
+    html, body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    /* إخفاء عناصر الموقع */
+    body > *:not(#parent-report-print-view):not(#official-warning-print-view) {
+        display: none !important;
+    }
+
+    /* منع ظهور أي تقرير غير نشط أو فارغ */
+    #official-warning-print-view:empty,
+    #parent-report-print-view:empty {
+        display: none !important;
+    }
+
+    #parent-report-print-view:not(:empty),
+    #official-warning-print-view:not(:empty) {
+        display: block !important;
+        visibility: visible !important;
+        position: static !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+    }
+
+    #parent-report-print-view *,
+    #official-warning-print-view * {
+        visibility: visible !important;
+    }
+
+    /* إطار التقرير: مغلق من جميع الجهات بنسبة 100% */
+    .official-sheet-container {
+        border: 2px solid #000000 !important;
+        padding: 5mm 6mm !important;
+        margin: 0 auto !important;
+        box-sizing: border-box !important;
+        background: #ffffff !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+    }
+
+    /* تقرير ولي الأمر لصفحة واحدة ممتلئة */
+    .parent-sheet-container {
+        min-height: 270mm !important;
+        max-height: 275mm !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    /* تثبيت عرض الجدول داخل الإطار بدون خروج جهة اليمين */
+    .official-records-table {
+        width: 100% !important;
+        table-layout: fixed !important;
+        border-collapse: collapse !important;
+        box-sizing: border-box !important;
+    }
+
+    .official-records-table tr {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    .official-records-table th,
+    .official-records-table td {
+        border: 1px solid #000000 !important;
+        box-sizing: border-box !important;
+    }
+
+    .official-signatures-footer {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+}
+
+    /* الهيدر العلوي للجامعة والكلية */
+    .official-top-header {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        border-bottom: 2px solid #7A0C16 !important;
+        padding-bottom: 6px !important;
+        margin-bottom: 6px !important;
+    }
+
+    .header-left, .header-right {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+    }
+
+    /* تكبير اللوجوهات سنة زي ما طلبت */
+    .muc-header-logo, .faculty-header-logo {
+        width: 60px !important;
+        height: 60px !important;
+        object-fit: contain !important;
+    }
+
+    /* تنسيق خط جامعة مايو الكلاسيكي السيريف (Serif) بالمللي */
+    .uni-name-text {
+        display: flex !important;
+        flex-direction: column !important;
+        font-family: 'Times New Roman', 'Playfair Display', Georgia, serif !important;
+        text-align: left !important;
+        line-height: 1.05 !important;
+        color: #7A0C16 !important;
+    }
+
+    .uni-line-may {
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        letter-spacing: 1.5px !important;
+    }
+
+    .uni-line-univ {
+        font-size: 15px !important;
+        font-weight: 900 !important;
+        letter-spacing: 0.5px !important;
+    }
+
+    .uni-line-cairo {
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        letter-spacing: 1.5px !important;
+    }
+
+    /* تنسيق خط كلية الهندسة المودرن */
+    .faculty-name-text {
+        display: flex !important;
+        flex-direction: column !important;
+        font-family: 'Inter', 'Montserrat', Arial, sans-serif !important;
+        text-align: left !important;
+        line-height: 1.1 !important;
+        color: #1E293B !important;
+    }
+
+    .fac-line-of {
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        letter-spacing: 1px !important;
+    }
+
+    .fac-line-eng {
+        font-size: 13.5px !important;
+        font-weight: 900 !important;
+        letter-spacing: 0.5px !important;
+    }
+
+    /* عمود التوقيع: عرض كافي ومريح جداً للتوقيع */
+    .official-records-table th:last-child,
+    .official-records-table td:last-child {
+        width: 175px !important;
+        min-width: 175px !important;
+    }
+
+    .header-center {
+        text-align: center !important;
+    }
+
+    .course-header-title {
+        font-size: 15px !important;
+        font-weight: 800 !important;
+        color: #000 !important;
+        margin: 0 !important;
+    }
+
+    .course-header-code {
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        color: #444 !important;
+    }
+
+    .cohort-header-title, .sheet-purpose-title {
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        margin-top: 1px !important;
+    }
+
+    /* تقليل الارتفاع والمسافات بين الصفوف في الجدول */
+    .official-records-table, .official-meta-table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        margin-bottom: 6px !important;
+    }
+
+.official-records-table th {
+        background-color: #f3f3f3 !important;
+        color: #000 !important;
+        font-size: 12px !important;
+        font-weight: 800 !important;
+        padding: 8px 4px !important;
+        border: 1px solid #000 !important;
+        text-align: center !important;
+    }
+
+    .official-records-table td {
+        font-size: 11px !important;
+        padding: 7px 6px !important;
+        border: 1px solid #000 !important;
+        line-height: 1.3 !important;
+        vertical-align: middle !important;
+    }
+
+    /* تثبيت اسم الطالب في سطر واحد وخط واضح ومقروء */
+    .official-records-table td:nth-child(3) {
+        white-space: nowrap !important;
+        font-size: 11px !important;
+        font-weight: 600 !important;
+        padding-inline: 8px !important;
+    }
+
+    /* حل مشكلة قطع الصفوف: يمنع انقسام أي صف (مثل صف 9 أو 18) عبر الصفحة */
+    .official-records-table tr {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    /* التوقيعات الرسمية أسفل الورقة */
+    .official-signatures-footer {
+        display: flex !important;
+        justify-content: space-between !important;
+        margin-top: 12px !important;
+        padding-top: 8px !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    .sig-box {
+        text-align: center !important;
+        font-size: 10px !important;
+    }
+
+    .sig-box span {
+        display: block !important;
+        margin-bottom: 22px !important;
+        font-weight: 700 !important;
+    }
+
+/* ======================================================== */
+/* 📱 بنر التثبيت التلقائي الفوري العائم (PWA Install Banner) */
+/* ======================================================== */
+.pwa-floating-banner {
+    position: fixed;
+    bottom: 25px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0F172A;
+    color: #FFFFFF;
+    border: 2px solid #C59B27;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.6), 0 0 20px rgba(197, 155, 39, 0.45);
+    border-radius: 50px;
+    padding: 8px 14px 8px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    z-index: 99999;
+    animation: pwaSlideUp 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    max-width: 92%;
+    width: max-content;
+}
+
+@keyframes pwaSlideUp {
+    from { transform: translate(-50%, 60px); opacity: 0; }
+    to { transform: translate(-50%, 0); opacity: 1; }
+}
+
+.pwa-banner-content {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.pwa-banner-logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1.5px solid #C59B27;
+}
+
+.pwa-banner-text {
+    display: flex;
+    flex-direction: column;
+    text-align: right;
+}
+
+.pwa-banner-text strong {
+    font-size: 13px;
+    color: #FDE047;
+    font-weight: 800;
+}
+
+.pwa-banner-text span {
+    font-size: 11px;
+    color: #CBD5E1;
+}
+
+.pwa-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-pwa-install-now {
+    background: linear-gradient(135deg, #C59B27, #D4AF37);
+    color: #1E1B4B !important;
+    border: none;
+    font-weight: 800;
+    font-size: 12px;
+    padding: 8px 18px;
+    border-radius: 50px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 4px 12px rgba(197, 155, 39, 0.4);
+    transition: transform 0.2s, box-shadow 0.2s;
+    white-space: nowrap;
+}
+
+.btn-pwa-install-now:hover {
+    transform: scale(1.05);
+    box-shadow: 0 6px 18px rgba(197, 155, 39, 0.6);
+}
+
+.btn-pwa-close {
+    background: rgba(255, 255, 255, 0.12);
+    border: none;
+    color: #94A3B8;
+    border-radius: 50%;
+    width: 26px;
+    height: 26px;
+    cursor: pointer;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: 0.2s;
+}
+
+.btn-pwa-close:hover {
+    color: #fff;
+    background: #EF4444;
+}
+
+@media (max-width: 768px) {
+    .pwa-floating-banner {
+        border-radius: 16px;
+        flex-direction: column;
+        padding: 12px 16px;
+        bottom: 15px;
+    }
+    .pwa-banner-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .btn-pwa-install-now {
+        flex: 1;
+        justify-content: center;
+    }
+}
+/* ======================================================== */
+/* ⏱️ تنسيقات المؤقت والتحضير السريع وملخص المحاضرة */
+/* ======================================================== */
+
+/* مؤقت القفل الذاتي في شريط الـ QR */
+.auto-timer-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    padding: 4px 8px;
+}
+
+.timer-select {
+    background: transparent;
+    color: #FFFFFF;
+    border: none;
+    font-size: 11px;
+    font-weight: 700;
+    outline: none;
+    cursor: pointer;
+}
+
+.timer-select option {
+    background: #0F172A;
+    color: #FFFFFF;
+}
+
+.timer-badge {
+    background: #DC2626;
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-family: monospace;
+    animation: timerPulse 1s infinite alternate;
+}
+
+@keyframes timerPulse {
+    from { opacity: 0.85; }
+    to { opacity: 1; }
+}
+
+/* شريط التحضير السريع للطلاب المتعثرين */
+.quick-manual-checkin-bar {
+    display: flex;
+    gap: 8px;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    margin-top: 8px;
+}
+
+.quick-input-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    padding: 0 10px;
+}
+
+.quick-input-wrap input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 0;
+}
+
+.quick-input-wrap input::placeholder {
+    color: #94A3B8;
+    font-size: 11px;
+}
+
+.btn-quick-checkin {
+    background: linear-gradient(135deg, #16A34A, #15803D);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 11px;
+    padding: 0 14px;
+    cursor: pointer;
+    transition: 0.2s;
+    white-space: nowrap;
+}
+
+.btn-quick-checkin:hover {
+    filter: brightness(1.15);
+    transform: scale(1.02);
+}
+/* ======================================================== */
+/* 📴 تنسيقات الحضور بدون إنترنت */
+/* ======================================================== */
+.btn-offline-mode {
+    background: #FEF3C7 !important;
+    color: #92400E !important;
+    border: 1px solid #FDE68A !important;
+    font-weight: 700 !important;
+    transition: 0.2s;
+}
+
+.btn-offline-mode:hover {
+    background: #FDE68A !important;
+    color: #78350F !important;
+}
+
+.offline-toggle-btn {
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 11px;
+    cursor: pointer;
+    border: none;
+    transition: 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.offline-toggle-btn.is-present {
+    background: #DCFCE7;
+    color: #15803D;
+    border: 1px solid #86EFAC;
+}
+
+.offline-toggle-btn.is-absent {
+    background: #F1F5F9;
+    color: #64748B;
+    border: 1px solid #CBD5E1;
+}
+
+.offline-toggle-btn.is-present:hover {
+    background: #BBF7D0;
+}
+
+.offline-toggle-btn.is-absent:hover {
+    background: #E2E8F0;
+    color: #0F172A;
+}
+/* ======================================================== */
+/* 🌟 تطوير كشف الـ 200+ طالب المدمج والمبهر (Excel Master Grid) */
+/* ======================================================== */
+
+/* 1. حاوية الجدول المتكيفة للـ 200+ طالب مع شريط تمرير ناعم */
+.sheet-wrap {
+    max-height: 78vh !important;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+    scrollbar-width: thin;
+    scrollbar-color: var(--muc-accent) var(--bg-base);
+}
+
+/* تخصيص شريط التمرير الانسيابي */
+.sheet-wrap::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+.sheet-wrap::-webkit-scrollbar-track {
+    background: var(--bg-table-zebra);
+}
+.sheet-wrap::-webkit-scrollbar-thumb {
+    background: var(--muc-accent);
+    border-radius: 4px;
+}
+
+/* 2. ضبط الأبعاد المصغرة لجداول الحضور والدرجات لتتسع لـ 200 طالب بسهولة */
+#table-matrix-sheet, 
+#table-grades-sheet {
+    font-size: 11px !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    width: max-content !important;
+    min-width: 100% !important;
+    table-layout: auto !important;
+}
+
+#table-matrix-sheet th, #table-matrix-sheet td,
+#table-grades-sheet th, #table-grades-sheet td {
+    box-sizing: border-box;
+    padding: 5px 8px !important;
+    font-size: 11.5px;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+    border-inline-end: 1px solid var(--border-cell);
+    border-bottom: 1px solid var(--border-cell);
+}
+
+/* ======================================================== */
+/* 🔒 نظام التثبيت المتناسق بالمللي للشاشات المقسمة والمصغرة */
+/* ======================================================== */
+
+/* 1. تثبيت الهيدر العلوي لجميع الأعمدة أثناء التمرير الرأسي */
+#table-matrix-sheet thead th,
+#table-grades-sheet thead th {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 12 !important;
+    background: var(--muc-primary) !important;
+    color: #FFFFFF !important;
+    border-bottom: 2px solid var(--muc-accent) !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+
+/* 2. تجميد العمود الأول (#) - هيدر وخلايا معاً */
+#table-matrix-sheet th:nth-child(1),
+#table-matrix-sheet td:nth-child(1),
+#table-grades-sheet th:nth-child(1),
+#table-grades-sheet td:nth-child(1) {
+    position: sticky !important;
+    inset-inline-start: 0 !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    text-align: center !important;
+}
+
+/* 3. تجميد العمود الثاني (الرقم الجامعي) - هيدر وخلايا معاً */
+#table-matrix-sheet th:nth-child(2),
+#table-matrix-sheet td:nth-child(2),
+#table-grades-sheet th:nth-child(2),
+#table-grades-sheet td:nth-child(2) {
+    position: sticky !important;
+    inset-inline-start: 38px !important;
+    width: 105px !important;
+    min-width: 105px !important;
+    max-width: 105px !important;
+    text-align: center !important;
+}
+
+/* 4. تجميد العمود الثالث (اسم الطالب) مع إتاحة المساحة الكاملة لأزرار الإنذار والوثيقة */
+#table-matrix-sheet th:nth-child(3),
+#table-matrix-sheet td:nth-child(3) {
+    position: sticky !important;
+    inset-inline-start: 143px !important;
+    min-width: 310px !important;
+    max-width: 370px !important;
+    text-align: start !important;
+    box-shadow: 3px 0 6px rgba(0, 0, 0, 0.08) !important;
+}
+
+#table-grades-sheet th:nth-child(3),
+#table-grades-sheet td:nth-child(3) {
+    position: sticky !important;
+    inset-inline-start: 143px !important;
+    min-width: 210px !important;
+    max-width: 260px !important;
+    text-align: start !important;
+    box-shadow: 3px 0 6px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 5. ضبط رتب الطبقات (Z-Index) لمنع تداخل الأسماء في الهيدر */
+/* أ. زاوية الهيدر المجمدة أفقياً ورأسياً (أعلى طبقة في الصفحة) */
+#table-matrix-sheet thead th:nth-child(-n+3),
+#table-grades-sheet thead th:nth-child(-n+3) {
+    z-index: 30 !important;
+    background: var(--muc-primary) !important;
+    color: #FFFFFF !important;
+}
+
+/* ب. خلايا الطلاب المجمدة أفقياً - تثبيت الطبقة وضمان تلوينها بالكامل */
+#table-matrix-sheet tbody td:nth-child(-n+3),
+#table-grades-sheet tbody td:nth-child(-n+3) {
+    z-index: 6 !important;
+}
+
+/* تلوين الأعمدة الثلاثة الأولى الثابتة بنفس لون حالة الطالب بالضبط */
+#table-matrix-sheet tr.row-ok td:nth-child(-n+3)   { background-color: #DCFCE7 !important; }
+#table-matrix-sheet tr.row-abs1 td:nth-child(-n+3) { background-color: #FEF9C3 !important; }
+#table-matrix-sheet tr.row-abs2 td:nth-child(-n+3) { background-color: #FED7AA !important; }
+#table-matrix-sheet tr.row-abs3 td:nth-child(-n+3) { background-color: #FECACA !important; }
+
+/* ج. الخلايا العادية التي تمر تحت الأعمدة المجمدة أثناء السكرول */
+#table-matrix-sheet tbody td:nth-child(n+4),
+#table-grades-sheet tbody td:nth-child(n+4) {
+    z-index: 1 !important;
+}
+
+/* 4. تفاعل صفوف الطلاب عند مرور الماوس علي الصف */
+#table-matrix-sheet tbody tr, 
+#table-grades-sheet tbody tr {
+    transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+#table-matrix-sheet tbody tr:hover, 
+#table-grades-sheet tbody tr:hover {
+    background-color: rgba(197, 155, 39, 0.15) !important;
+}
+
+/* 5. تأثير وميض لحظي متوهج عند تسجيل اسم الطالب لأول مرة (Real-Time Sync Glow) */
+@keyframes liveStudentGlow {
+    0% {
+        background-color: #86EFAC !important;
+        transform: scale(1.008);
+        box-shadow: 0 0 12px rgba(22, 163, 74, 0.5);
+    }
+    100% {
+        background-color: inherit;
+        transform: scale(1);
+    }
+}
+
+.row-just-added {
+    animation: liveStudentGlow 2s ease-out forwards;
+}
+
+/* 6. ضبط خانات إدخال الدرجات لتكون مدمجة وأنيقة في منتصف الصف */
+.grade-input {
+    width: 48px !important;
+    height: 24px !important;
+    padding: 2px !important;
+    text-align: center !important;
+    font-weight: 800 !important;
+    font-size: 11.5px !important;
+    border-radius: 4px !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--muc-primary) !important;
+    outline: none !important;
+    margin: 0 auto;
+    display: block;
+}
+
+.grade-input:focus {
+    border-color: var(--muc-primary) !important;
+    background: #FEF3C7 !important;
+    box-shadow: 0 0 0 2px rgba(122, 12, 22, 0.15) !important;
+}
+
+/* بادج تمييز المجموعة/السكشن للمعيدين */
+.group-pill-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: rgba(197, 155, 39, 0.15);
+    color: var(--muc-accent);
+    border: 1px solid rgba(197, 155, 39, 0.3);
+    margin-inline-start: 5px;
+}
+/* ======================================================== */
+/* 🌟 إظهار نافذة إدخال البونص للأمام بتبويب صغير مدمج */
+/* ======================================================== */
+#modal-confirm-dialog {
+    z-index: 99999 !important; /* يضمن ظهوره فوق شاشة القرعة والروليت */
+}
+
+#modal-confirm-dialog .modal-card {
+    max-width: 320px !important; /* تبويب صغير وملموم */
+    padding: 1.3rem !important;
+    border-radius: 16px !important;
+    border: 2px solid var(--muc-accent, #C59B27) !important;
+    background: #0F172A !important; /* مظهر داكن أنيق يليق بشاشة البروجكتور */
+    color: #FFFFFF !important;
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.7), 0 0 25px rgba(197, 155, 39, 0.35) !important;
+}
+
+#modal-confirm-dialog #confirm-dialog-title {
+    color: #FDE047 !important;
+    font-size: 1.15rem !important;
+}
+
+#modal-confirm-dialog #confirm-dialog-message {
+    color: #CBD5E1 !important;
+    font-size: 0.85rem !important;
+    margin-bottom: 1rem !important;
+}
+
+#modal-confirm-dialog #confirm-dialog-input {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1.5px solid var(--muc-accent, #C59B27) !important;
+    color: #FFFFFF !important;
+    font-size: 1.3rem !important;
+    font-weight: 800 !important;
+    height: 44px !important;
+    border-radius: 8px !important;
+}
+
+
+/* تثبيت سطر المحاضرة القادمة أسفل الكارت */
+.lectures-grid .receipt-row {
+    margin-top: auto !important;
+    padding-top: 0.6rem !important;
+}
+/* ======================================================== */
+/* 🌙 حل مشكلة تباين الأسماء في الوضع الليلي + قائمة اليوم */
+/* ======================================================== */
+
+/* 1. إجبار نصوص خلايا كشف الحضور الملونة على اللون الداكن الصريح في كل الأوضاع */
+#table-matrix-sheet tbody td,
+#table-matrix-sheet tbody td strong,
+#table-matrix-sheet tbody .col-student-name {
+    color: #0F172A !important;
+}
+
+/* 2. تصميم قائمة اختيار اليوم في الشريط العلوي */
+.topbar-day-filter-wrap {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: 1.5rem;
+}
+
+.day-filter-select {
+    background: var(--bg-base) !important;
+    color: var(--text-main) !important;
+    border: 1.5px solid var(--border-color) !important;
+    padding: 0.35rem 0.75rem !important;
+    border-radius: var(--radius-md) !important;
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
+    cursor: pointer !important;
+    outline: none !important;
+    transition: var(--transition);
+}
+
+.day-filter-select:focus {
+    border-color: var(--muc-primary) !important;
+}
+
+body.theme-dark .day-filter-select {
+    background: #1E293B !important;
+    color: #F8FAFC !important;
+    border-color: #334155 !important;
+}
+
+/* ======================================================== */
+/* 🖥️ ضبط شاشة الـ QR والـ Sidebar لشاشات 14 بوصة وكل الشاشات */
+/* ======================================================== */
+@media (max-width: 1440px) {
+    .sidebar {
+        top: 0;
+        inset-inline-start: 0;
+        transform: translateX(100%) !important;
+        box-shadow: none !important;
+        z-index: 2000 !important;
+    }
+    html[dir="ltr"] .sidebar {
+        transform: translateX(-100%) !important;
+    }
+    .sidebar.open,
+    html[dir="ltr"] .sidebar.open,
+    html[dir="rtl"] .sidebar.open {
+        transform: translateX(0) !important;
+        box-shadow: 0 0 50px rgba(0, 0, 0, 0.45) !important;
+    }
+    #sidebar-close-btn {
+        margin-inline-start: auto;
+        font-size: 1.1rem;
+        padding: 4px 8px;
+    }
+    .main-wrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-inline-start: 0 !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+    .btn-icon-menu {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 8px;
+        background: var(--bg-base);
+        border: 1px solid var(--border-color);
+    }
+    .mobile-only {
+        display: inline-flex !important;
+    }
+}
+
+#qr-session-modal.d-none {
+    display: none !important;
+}
+
+#qr-session-modal:not(.d-none) {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    padding: 0.65rem 1.25rem 0.4rem !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    z-index: 1000 !important;
+    background: #060D1A !important;
+}
+
+#qr-session-modal .qr-modal-container {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    width: 100% !important;
+    overflow: hidden !important;
+}
+
+#qr-session-modal .qr-screen-header {
+    flex-shrink: 0 !important;
+    padding-bottom: 0.5rem !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+#qr-session-modal .qr-brand-logo {
+    height: 48px !important;
+}
+
+#qr-session-modal .qr-screen-body {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    display: grid !important;
+    grid-template-columns: 1.05fr 1.35fr !important;
+    gap: 1.15rem !important;
+    padding: 0.5rem 0 !important;
+    overflow: hidden !important;
+}
+
+#qr-session-modal .qr-display-box,
+#offline-projector-modal .qr-display-box {
+    height: 100% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    background: rgba(255, 255, 255, 0.03) !important;
+    border-radius: var(--radius-lg) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    padding: 0.6rem 1rem !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+}
+
+#qr-dynamic-pin,
+#off-dynamic-pin {
+    font-size: clamp(20px, 3.2vh, 30px) !important;
+    padding: 4px 14px !important;
+    margin-bottom: 4px !important;
+    flex-shrink: 0 !important;
+}
+
+.pin-voice-controls-bar {
+    margin-bottom: 4px !important;
+    flex-shrink: 0 !important;
+}
+
+#qr-session-modal .qr-code-wrapper,
+#offline-projector-modal .qr-code-wrapper {
+    padding: clamp(8px, 1.4vh, 16px) !important;
+    flex-shrink: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+#qr-canvas-target img,
+#qr-canvas-target canvas,
+#off-qr-target img,
+#off-qr-target canvas {
+    width: clamp(145px, 27vh, 240px) !important;
+    height: clamp(145px, 27vh, 240px) !important;
+    object-fit: contain !important;
+}
+
+#qr-session-modal .qr-countdown-container,
+#offline-projector-modal .qr-countdown-container {
+    width: 100% !important;
+    max-width: 340px !important;
+    margin-top: 4px !important;
+    flex-shrink: 0 !important;
+}
+
+#qr-session-modal .countdown-bar-wrapper,
+#offline-projector-modal .countdown-bar-wrapper {
+    margin-bottom: 4px !important;
+    height: 6px !important;
+}
+
+#qr-session-modal .qr-instructions,
+#offline-projector-modal .qr-instructions {
+    margin-top: 4px !important;
+    font-size: 0.8rem !important;
+    line-height: 1.3 !important;
+    text-align: center !important;
+    flex-shrink: 0 !important;
+}
+
+#btn-enlarge-online-qr,
+#btn-open-giant-qr-offline {
+    margin-top: 6px !important;
+    padding: 7px 12px !important;
+    font-size: 12px !important;
+    flex-shrink: 0 !important;
+}
+
+#qr-session-modal .qr-live-feed-box {
+    height: 100% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    background: rgba(255, 255, 255, 0.03) !important;
+    border-radius: var(--radius-lg) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    padding: 0.85rem 1.15rem !important;
+    overflow: hidden !important;
+}
+
+#qr-session-modal #qr-live-stream-list {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)) !important;
+    gap: 6px !important;
+    align-content: start !important;
+    padding-right: 4px !important;
+    margin-top: 0.5rem !important;
+}
+
+.live-student-pill {
+    animation: none !important;
+    transform: none !important;
+    transition: background 0.15s ease !important;
+}
+
+#qr-session-modal .credit-on-dark {
+    flex-shrink: 0 !important;
+    margin-top: 0.25rem !important;
+    padding: 0.3rem 1rem !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    color: #E5C158 !important;
+    text-align: center !important;
+    border-top: 1px solid rgba(197, 155, 39, 0.35) !important;
+    background: transparent !important;
+}
+/* خفت لون العمود المستبعد من الإكسيل */
+th.col-excel-muted,
+td.col-excel-muted {
+    opacity: 0.4 !important;
+    filter: grayscale(0.85) !important;
+    background: rgba(0, 0, 0, 0.05) !important;
+    transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.btn-toggle-excel-col {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font-size: 11px;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-toggle-excel-col:hover {
+    transform: scale(1.25);
+}
+/* ======================================================== */
+/* القائمة المختصرة الأكاديمية (Smart Right-Click Menu)     */
+/* ======================================================== */
+.muc-context-menu {
+    position: fixed;
+    z-index: 2147483600;
+    min-width: 250px;
+    max-width: 300px;
+    background: var(--bg-surface, #FFFFFF);
+    border: 1px solid var(--border-color, #CBD5E1);
+    border-top: 3px solid var(--muc-primary, #7A0C16);
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+    padding: 6px;
+    user-select: none;
+    animation: ctxFadeIn 0.12s ease-out;
+}
+
+@keyframes ctxFadeIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+.muc-ctx-header {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border-color, #E2E8F0);
+    margin-bottom: 4px;
+    background: var(--bg-table-zebra, #F8FAFC);
+    border-radius: 5px;
+}
+
+.muc-ctx-header strong {
+    display: block;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--muc-primary, #7A0C16);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+body.theme-dark .muc-ctx-header strong {
+    color: var(--muc-accent, #C59B27);
+}
+
+.muc-ctx-header span {
+    display: block;
+    font-size: 10.5px;
+    color: var(--text-muted, #64748B);
+    font-family: monospace;
+}
+
+.muc-ctx-section-title {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted, #64748B);
+    padding: 5px 10px 2px;
+}
+
+.muc-ctx-item {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text-main, #0F172A);
+    padding: 7px 10px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    text-align: start;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.muc-ctx-item-main {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.muc-ctx-item i {
+    width: 16px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--muc-primary, #7A0C16);
+}
+
+body.theme-dark .muc-ctx-item i {
+    color: var(--muc-accent, #C59B27);
+}
+
+.muc-ctx-item:hover {
+    background: var(--muc-primary, #7A0C16);
+    color: #FFFFFF;
+}
+
+.muc-ctx-item:hover i,
+.muc-ctx-item:hover .muc-ctx-shortcut {
+    color: #FFFFFF;
+}
+
+.muc-ctx-shortcut {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-muted, #64748B);
+    font-family: monospace;
+}
+
+.muc-ctx-divider {
+    height: 1px;
+    background: var(--border-color, #E2E8F0);
+    margin: 5px 0;
+}

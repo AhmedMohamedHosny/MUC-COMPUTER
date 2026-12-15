@@ -1,1 +1,1 @@
-# MUC-COMPUTER
+# MUC

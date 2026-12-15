@@ -1,0 +1,1616 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+    <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MUC Attendance Management System | جامعة مايو بالقاهرة</title>
+<link rel="icon" type="image/png" href="MUC.png">
+    <link rel="shortcut icon" type="image/png" href="MUC.png">
+    <link rel="apple-touch-icon" href="MUC.png">
+
+    <!-- إعدادات تطبيق PWA المكتبي الرسمية لمتصفح كروم -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#7A0C16">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"> 
+    <meta name="apple-mobile-web-app-title" content="MUC Doctor">
+
+    <link rel="prefetch" href="MUC.png">
+    <link rel="prefetch" href="Engineering.png">
+
+    <!-- تسجيل الـ Service Worker والتقاط التثبيت مبكراً لظهور أيقونة كروم -->
+    <script>
+        window.deferredPrompt = null;
+
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("./sw.js", { scope: "./" })
+                .then((reg) => console.log("✅ MUC PWA Service Worker Active:", reg.scope))
+                .catch((err) => console.warn("PWA SW Error:", err));
+        }
+
+        window.addEventListener("beforeinstallprompt", (e) => {
+            e.preventDefault();
+            window.deferredPrompt = e;
+            const topBtn = document.getElementById("btn-pwa-install");
+            if (topBtn) topBtn.classList.remove("d-none");
+        });
+    </script>
+    <!-- الخطوط الرسمية: Cairo للأداء العربي الأكاديمي و Inter للأرقام والإنجليزية -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- مكتبة الأيقونات FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- مكتبة توليد الـ QR الديناميكي ومكتبة الرسوم البيانية -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<!-- ملف التنسيق -->
+    <link rel="stylesheet" href="style.css?v=20261113">
+</head>
+<body class="theme-light" oncontextmenu="return false;">
+
+    <!-- ======================================================== -->
+    <!-- 1. شاشة تسجيل دخول أعضاء هيئة التدريس (Doctor Login) -->
+    <!-- ======================================================== -->
+<section id="auth-screen" class="auth-wrapper">
+        <div class="auth-card">
+            <div class="auth-header">
+                <img src="logo.jpg" alt="MUC Logo" class="auth-logo">
+                <h1 class="university-title">May University in Cairo</h1>
+                <p class="system-sub">May University in Cairo — MUC</p>
+                <div class="badge-portal">Faculty Portal</div>
+            </div>
+
+<form id="login-form" class="auth-form" autocomplete="on" onsubmit="return false;">
+    <div class="form-group">
+                    <label for="login-email"><i class="fa-solid fa-envelope"></i> Official University Email</label>
+                    <input type="email" id="login-email" name="username" autocomplete="username" placeholder="doctor@muc.edu.eg" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="login-password"><i class="fa-solid fa-lock"></i> Password</label>
+                    <div class="password-input-wrapper">
+                        <input type="password" id="login-password" name="password" autocomplete="current-password" placeholder="••••••••" required>
+                        <button type="button" id="toggle-password-btn" class="btn-icon-subtle">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-options">
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="remember-me" checked>
+                        <span class="checkmark"></span>
+                        Remember me
+                    </label>
+                    <a href="javascript:void(0)" id="btn-forgot-password" class="forgot-password" style="cursor:pointer; color:var(--muc-primary); font-size:12.5px; text-decoration:none;">Forgot password?</a>
+                </div>
+
+                <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block">
+                    <span>Sign In</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </form>
+
+            <div class="auth-footer">
+                <p><i class="fa-solid fa-shield-halved"></i> Accredited Smart Attendance System — May University in Cairo</p>
+            </div>
+        </div>
+        
+        <div class="credit-on-dark">
+            <i class="fa-solid fa-code"></i>Designed and developed by Faculty of Engineering, May University in Cairo<i class="fa-solid fa-code"></i>
+        </div>
+    </section>
+
+    <!-- ======================================================== -->
+    <!-- 2. لوحة تحكم النظام الرئيسية (Doctor Administration App) -->
+    <!-- ======================================================== -->
+    <div id="app-layout" class="app-layout d-none">
+        
+        <!-- الشريط الجانبي (Sidebar) -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <img src="logo.jpg" alt="MUC Logo" class="sidebar-logo">
+                <div class="sidebar-brand-text">
+                    <span class="brand-title">MUC Attendance</span>
+                    <span class="brand-sub">جامعة مايو بالقاهرة</span>
+                </div>
+                <button id="sidebar-close-btn" class="btn-icon-subtle mobile-only">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="#dashboard" class="nav-item active" data-view="dashboard">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <span>كورساتي</span>
+                </a>
+                <a href="#sheet" class="nav-item" data-view="sheet">
+                    <i class="fa-solid fa-table"></i>
+                    <span>كشف الحضور</span>
+                </a>
+                <a href="#grades" class="nav-item" data-view="grades">
+                    <i class="fa-solid fa-award"></i>
+                    <span>شيت الدرجات</span>
+                </a>
+                <a href="#course-mgmt" class="nav-item" data-view="course-mgmt">
+    <i class="fa-solid fa-sliders"></i>
+    <span>إدارة المقرر والسكاشن</span>
+</a>
+                <a href="#settings" class="nav-item" data-view="settings">
+                    <i class="fa-solid fa-gear"></i>
+                    <span>الإعدادات</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-doctor-profile">
+                <div class="doctor-avatar">
+                    <i class="fa-solid fa-user-tie"></i>
+                </div>
+                <div class="doctor-meta">
+                    <span id="sidebar-doctor-name" class="doctor-name">دكتور المادة</span>
+                    <span id="sidebar-doctor-dept" class="doctor-dept">عضو هيئة تدريس</span>
+                </div>
+                <button id="btn-logout" class="btn-icon-logout" title="تسجيل الخروج">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- مساحة العمل الرئيسية (Main Content Area) -->
+        <div class="main-wrapper">
+            
+            <!-- الشريط العلوي (Top Header) -->
+            <header class="topbar">
+                <div class="topbar-start">
+                    <button id="sidebar-toggle-btn" class="btn-icon-menu">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    <div class="page-title-box">
+                        <h2 id="current-view-title">اللوحة الرئيسية</h2>
+                        <span id="current-datetime" class="header-datetime">--:-- --</span>
+                    </div>
+                    <div class="topbar-day-filter-wrap" id="topbar-day-filter-container">
+    <select id="select-dashboard-day" class="day-filter-select">
+        <option value="ALL">All Days / جميع الأيام</option>
+        <option value="TODAY" selected>Today's Lectures / محاضرات اليوم</option>
+        <option value="السبت">Saturday / السبت</option>
+        <option value="الأحد">Sunday / الأحد</option>
+        <option value="الإثنين">Monday / الإثنين</option>
+        <option value="الثلاثاء">Tuesday / الثلاثاء</option>
+        <option value="الأربعاء">Wednesday / الأربعاء</option>
+        <option value="الخميس">Thursday / الخميس</option>
+    </select>
+</div>
+                </div>
+
+                <div class="topbar-actions">
+<!-- زر تثبيت البرنامج يظهر فقط إذا لم يكن التطبيق مثبتاً على الجهاز -->
+                    <button type="button" id="btn-pwa-install" class="btn btn-sm d-none" style="background:#C59B27; color:#fff; font-weight:700; border:none; border-radius:6px; padding:0.45rem 0.9rem; cursor:pointer; box-shadow: 0 2px 8px rgba(197, 155, 39, 0.4);">
+                        <i class="fa-solid fa-laptop-arrow-down"></i>
+                        <span>Install App</span>
+                    </button>
+
+
+                    <button id="theme-toggle-btn" class="btn-icon-top" title="تغيير المظهر">
+                        <i class="fa-solid fa-moon"></i>
+                    </button>
+
+                </div>
+            </header>
+
+            <!-- محتوى الشاشات التفاعلية (Views) -->
+            <main class="page-content">
+
+                <!-- 1. شاشة اللوحة الرئيسية (Dashboard View) -->
+                <section id="view-dashboard" class="content-view active">
+                    <!-- كروت الإحصائيات الفورية -->
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-icon-wrap icon-primary">
+                                <i class="fa-solid fa-chalkboard"></i>
+                            </div>
+                            <div class="stat-info">
+                                <span class="stat-label">محاضرات اليوم</span>
+                                <h3 id="dash-stat-lectures" class="stat-value">0</h3>
+                            </div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-icon-wrap icon-info">
+                                <i class="fa-solid fa-user-group"></i>
+                            </div>
+                            <div class="stat-info">
+                                <span class="stat-label">إجمالي الطلاب المسجلين</span>
+                                <h3 id="dash-stat-students" class="stat-value">0</h3>
+                            </div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-icon-wrap icon-success">
+                                <i class="fa-solid fa-user-check"></i>
+                            </div>
+                            <div class="stat-info">
+                                <span class="stat-label">الحضور اليوم</span>
+                                <h3 id="dash-stat-present" class="stat-value">0</h3>
+                            </div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-icon-wrap icon-danger">
+                                <i class="fa-solid fa-user-xmark"></i>
+                            </div>
+                            <div class="stat-info">
+                                <span class="stat-label">الغياب اليوم</span>
+                                <h3 id="dash-stat-absent" class="stat-value">0</h3>
+                            </div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-icon-wrap icon-warning">
+                                <i class="fa-solid fa-percent"></i>
+                            </div>
+                            <div class="stat-info">
+                                <span class="stat-label">نسبة الحضور العامة</span>
+                                <h3 id="dash-stat-rate" class="stat-value">0.0%</h3>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- جدول محاضرات اليوم -->
+                    <div class="section-card mt-6">
+                        <div class="card-header-flex">
+                            <div class="header-titles">
+                                <h3><i class="fa-solid fa-calendar-day"></i> جدول محاضرات اليوم</h3>
+                                <p class="text-subtle">المحاضرات المقررة لعضو هيئة التدريس اليوم بجامعة مايو</p>
+                            </div>
+                        </div>
+                        <div class="lectures-grid" id="dashboard-lectures-container">
+                            <!-- توليد كروت المحاضرات ديناميكياً هنا -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. شاشة جدول المحاضرات (Lectures View) -->
+                <section id="view-lectures" class="content-view">
+                    <div class="section-card">
+                        <div class="card-header-flex">
+                            <div>
+                                <h3>سجل المحاضرات السابقة والجارية</h3>
+                                <p class="text-subtle">قائمة بجميع جلسات المحاضرات وحالة تسجيل الحضور لكل منها</p>
+                            </div>
+                        </div>
+                        <div class="table-responsive mt-4">
+                            <table class="academic-table" id="table-all-lectures">
+                                <thead>
+                                    <tr>
+                                        <th>المقرر الدراسي</th>
+                                        <th>رقم المحاضرة</th>
+                                        <th>القاعة</th>
+                                        <th>تاريخ وتوقيت البدء</th>
+                                        <th>الحضور / الإجمالي</th>
+                                        <th>نسبة الحضور</th>
+                                        <th>الحالة</th>
+                                        <th>الإجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <!-- يتم التعبئة بالجافاسكريبت -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. شاشة إدارة الحضور وتعديل السجلات (Attendance View) -->
+                <section id="view-attendance" class="content-view">
+                    <div class="section-card">
+                        <div class="card-header-flex">
+                            <div>
+                                <h3>إدارة ومراجعة سجلات الحضور</h3>
+                                <p class="text-subtle">البحث في حضور الطلاب وإمكانية التعديل اليدوي الموثق أكاديمياً</p>
+                            </div>
+                        </div>
+
+                        <!-- أدوات التصفية والبحث الفوري -->
+                        <div class="filters-bar">
+                            <div class="filter-item search-box">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <input type="text" id="filter-student-search" placeholder="بحث باسم الطالب أو رقمه الجامعي...">
+                            </div>
+                            <div class="filter-item">
+                                <select id="filter-course-select">
+                                    <option value="">جميع المقررات الدراسية</option>
+                                </select>
+                            </div>
+                            <div class="filter-item">
+                                <select id="filter-status-select">
+                                    <option value="">كل الحالات الأكاديمية</option>
+                                    <option value="Present">حاضر (Present)</option>
+                                    <option value="Late">متأخر (Late)</option>
+                                    <option value="Absent">غائب (Absent)</option>
+                                    <option value="Excused">معذور (Excused)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- جدول سجلات الحضور المفصل -->
+                        <div class="table-responsive mt-4">
+                            <table class="academic-table" id="table-attendance-records">
+                                <thead>
+                                    <tr>
+                                        <th>اسم الطالب</th>
+                                        <th>الرقم الجامعي</th>
+                                        <th>المقرر الدراسي</th>
+                                        <th>حالة الحضور</th>
+                                        <th>توقيت التسجيل</th>
+                                        <th>طريقة التسجيل</th>
+                                        <th>التعديل اليدوي</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <!-- تعبئة السجلات -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 6. شاشة التقارير الأكاديمية والطباعة (Reports View) -->
+                <section id="view-reports" class="content-view">
+                    <div class="section-card">
+                        <div class="card-header-flex">
+                            <div>
+                                <h3>استخراج تقارير الحضور المعتمدة</h3>
+                                <p class="text-subtle">توليد تقارير رسمية بشعار جامعة مايو للطباعة والتصدير</p>
+                            </div>
+                            <div class="export-actions">
+                                <button id="btn-export-csv" class="btn btn-secondary btn-sm">
+                                    <i class="fa-solid fa-file-csv"></i> تصدير Excel / CSV
+                                </button>
+                                <button id="btn-print-report" class="btn btn-primary btn-sm">
+                                    <i class="fa-solid fa-print"></i> طباعة التقرير (Print / PDF)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="filters-bar mt-4">
+                            <div class="filter-item d-none" id="sheet-ta-wrap"><select id="sheet-ta-select"></select></div>
+                            <div class="filter-item">
+                                <label class="label-subtle">المقرر:</label>
+                                <select id="report-course-select"></select>
+                            </div>
+                            <div class="filter-item">
+                                <label class="label-subtle">نوع التقرير:</label>
+                                <select id="report-type-select">
+                                    <option value="comprehensive">تقرير الحضور الشامل للمقرر</option>
+                                    <option value="detailed_lectures">تقرير مفصل حسب كل محاضرة</option>
+                                    <option value="at_risk_students">تقرير الطلاب المنذرين لتجاوز الغياب</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- التقرير المطبوع الرسمي الموثق -->
+                        <div id="printable-report-area" class="report-document-paper mt-6">
+                            <div class="report-official-header">
+                                <div class="header-side">
+                                    <h4>جامعة مايو بالقاهرة</h4>
+                                    <h5>May University in Cairo</h5>
+                                    <p>وكالة شؤون التعليم والطلاب</p>
+                                </div>
+                                <div class="header-logo-center">
+                                    <img src="logo.jpg" alt="MUC Logo" class="report-logo">
+                                </div>
+                                <div class="header-side text-left">
+                                    <p>تاريخ الاستخراج: <span id="report-date-stamp">--</span></p>
+                                    <p>عضو هيئة التدريس: <span id="report-doctor-stamp">--</span></p>
+                                    <p>الفصل الدراسي الحالي</p>
+                                </div>
+                            </div>
+
+                            <hr class="report-divider">
+
+                            <div class="report-meta-box">
+                                <h3 id="report-heading-title" class="report-title">تقرير نسب الحضور والغياب لمقرر CS204</h3>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="academic-table printable-table" id="table-report-output">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>الرقم الجامعي</th>
+                                            <th>اسم الطالب</th>
+                                            <th>حضور</th>
+                                            <th>تأخير</th>
+                                            <th>غياب</th>
+                                            <th>النسبة المئوية</th>
+                                            <th>الموقف الأكاديمي</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <!-- مخرجات التقرير المطبوع -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 7. شاشة التحليلات والرسوم البيانية (Analytics View) -->
+                <section id="view-analytics" class="content-view">
+                    <div class="analytics-charts-grid">
+                        <div class="section-card">
+                            <div class="card-header-flex">
+                                <h4><i class="fa-solid fa-chart-area"></i> مسار نسب الحضور عبر المحاضرات</h4>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="chart-attendance-trend"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="section-card">
+                            <div class="card-header-flex">
+                                <h4><i class="fa-solid fa-chart-pie"></i> التوزيع الإجمالي لحالات الطلاب</h4>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="chart-status-distribution"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 8. إعدادات المنظومة (Settings View) -->
+                <section id="view-settings" class="content-view">
+                    <div class="section-card max-w-700">
+                        <div class="card-header-flex">
+                            <div>
+                                <h3>إعدادات جلسات الحضور الأكاديمية</h3>
+                                <p class="text-subtle">ضبط ضوابط التحديث التلقائي لرمز الـ QR واحتساب التأخير</p>
+                            </div>
+                        </div>
+
+                        <form id="settings-form" class="mt-4">
+                            <div class="form-group">
+                                <label><i class="fa-solid fa-clock-rotate-left"></i> معدل تحديث رمز QR (بالثواني)</label>
+                                <input type="number" id="setting-qr-interval" min="10" max="60" value="20" required>
+                                <span class="help-text">الوقت الافتراضي الموصى به لمنع تصوير وتمرير الرمز بين الطلاب هو 20 ثانية.</span>
+                            </div>
+
+                            <div class="form-group">
+                                <label><i class="fa-solid fa-hourglass-half"></i> فترة احتساب التأخير (بالدقائق)</label>
+                                <input type="number" id="setting-late-threshold" min="5" max="60" value="15" required>
+                                <span class="help-text">يُسجل الطالب متأخراً (Late) بدلاً من حاضر في حال مسح الرمز بعد هذا الوقت من بدء المحاضرة.</span>
+                            </div>
+
+<div class="form-group">
+    <label id="lbl-setting-warn1"><i class="fa-solid fa-triangle-exclamation" style="color: #F59E0B;"></i> Absences for First Warning</label>
+    <input type="number" id="setting-warn1-at" min="1" max="20" value="4" required>
+</div>
+
+<div class="form-group">
+    <label id="lbl-setting-warn2"><i class="fa-solid fa-triangle-exclamation" style="color: #D97706;"></i> New Absences After 1st Warning (+2)</label>
+    <input type="number" id="setting-warn2-at" min="1" max="20" value="2" required>
+</div>
+
+<div class="form-group">
+    <label id="lbl-setting-ban"><i class="fa-solid fa-ban" style="color: #DC2626;"></i> New Absences After 2nd Warning (+2) for Debarment</label>
+    <input type="number" id="setting-ban-at" min="1" max="20" value="2" required>
+    <span id="help-setting-ban" class="help-text">Excused absence is not counted as unexcused.</span>
+</div>
+
+                            <div class="form-group">
+                                <label><i class="fa-solid fa-globe"></i> لغة الواجهة الأساسية</label>
+<select id="setting-language-select">
+    <option value="en" selected>English</option>
+    <option value="ar">العربية (Arabic - MUC)</option>
+</select>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary mt-4">
+                                <i class="fa-solid fa-floppy-disk"></i> حفظ الإعدادات
+                            </button>
+                        </form>
+                    </div>
+                </section>
+
+                <section id="view-sheet" class="content-view">
+                    <div class="section-card">
+                        <div class="card-header-flex">
+                            <div>
+                                <h3 id="sheet-course-title">كشف الحضور</h3>
+                                <p id="sheet-course-subtitle" class="text-subtle"></p>
+                            </div>
+                            <div class="filter-item"><select id="sheet-course-select"></select></div>
+                        </div>
+                        
+<div class="filters-bar mt-4">
+    <!-- قائمة التصفية الفردية المنضبطة بدون أي تكرار -->
+    <div class="filter-item">
+        <label style="font-size:11.5px; font-weight:700; margin-inline-end:4px;"><i class="fa-solid fa-filter"></i> عرض في الكشف:</label>
+        <select id="sheet-session-type-select" class="form-control" style="font-weight:700; min-width:180px; color:var(--muc-primary); cursor:pointer;">
+            <option value="lectures_only" selected>محاضرات الدكتور فقط (الأساسي)</option>
+            <option value="all">كافة الجلسات (محاضرات + سكاشن + معامل)</option>
+            <option value="sections_labs">السكاشن والمعامل فقط</option>
+        </select>
+    </div>
+    <div class="filter-item"><input type="search" id="sheet-search" placeholder="🔍 ابحث بالاسم أو الرقم الجامعي..." autocomplete="off"></div>
+    <div class="filter-item">
+        <select id="sheet-sort-select" class="form-control" style="font-weight:700; min-width:195px; cursor:pointer;">
+            <option value="id_asc">الترتيب: الرقم الجامعي (تصاعدي)</option>
+            <option value="id_desc">الترتيب: الرقم الجامعي (تنازلي)</option>
+            <option value="name_asc">الترتيب: أبجدياً بالاسم (أ - ي / A - Z)</option>
+            <option value="name_desc">الترتيب: أبجدياً بالاسم (ي - أ / Z - A)</option>
+            <option value="absent_desc">الترتيب: الأكثر غياباً (حرمان أولاً ⚠️)</option>
+            <option value="absent_asc">الترتيب: الأكثر التزاماً (بدون غياب)</option>
+        </select>
+    </div>
+<button type="button" id="filter-sheet-all" class="btn btn-secondary btn-sm">الكل (<span id="sheet-count-all">0</span>)</button>                            
+<button type="button" id="filter-sheet-warn1" class="btn btn-secondary btn-sm">إنذار 1 (<span id="sheet-count-warn1">0</span>)</button>
+<button type="button" id="filter-sheet-warn2" class="btn btn-secondary btn-sm">إنذار 2 (<span id="sheet-count-warn2">0</span>)</button>
+<button type="button" id="filter-sheet-banned" class="btn btn-secondary btn-sm">حرمان (<span id="sheet-count-banned">0</span>)</button>
+<button type="button" id="btn-export-sheet-csv" class="btn btn-primary btn-sm"><i class="fa-solid fa-file-excel"></i> تصدير Excel</button>
+<button type="button" id="btn-import-sheet-excel" class="btn btn-sm" style="background:#15803D; color:#fff; font-weight:700; border:none; border-radius:6px; box-shadow:0 2px 6px rgba(21,128,61,0.3);">
+    <i class="fa-solid fa-file-import"></i> استيراد حضور من Excel
+</button>
+<input type="file" id="input-import-sheet-excel" accept=".xlsx,.xls,.csv" class="d-none">
+    <button type="button" onclick="generateOfficialWarningLetter()" class="btn btn-sm" style="background:#7A0C16; color:#fff; font-weight:700; border-radius:6px; box-shadow:0 2px 6px rgba(122,12,22,0.3);">
+    <i class="fa-solid fa-file-signature"></i> خطابات الشؤون الرسمية (طباعة / PDF)
+</button>
+</div>
+
+<!-- مسحنا السطر الطويل وخلينا فقط دليل الألوان الخفيف والواضح -->
+<p id="sheet-row-legend-container" class="text-subtle mt-4" style="font-weight: 600; font-size: 11.5px;"></p>
+                        
+                        <div class="table-responsive sheet-wrap mt-4">
+                            <table class="academic-table" id="table-matrix-sheet">
+                                <thead></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ======================================================== -->
+                <!-- 9. شاشة شيت رصد الدرجات وأعمال السنة (Grades Sheet) -->
+                <!-- ======================================================== -->
+                <section id="view-grades" class="content-view">
+                    <div class="section-card">
+                        <div class="card-header-flex">
+                            <div>
+                                <h3 id="grades-course-title"><i class="fa-solid fa-award"></i> شيت رصد أعمال السنة والدرجات</h3>
+                                <p id="grades-course-subtitle" class="text-subtle">رصد درجات الكويزات، الميدتيرم، والتقييمات مع الحفظ التلقائي وتصدير إكسيل</p>
+                            </div>
+                            <div class="filter-item">
+                                <select id="grades-course-select" class="form-control" style="font-weight:700; min-width:220px;"></select>
+                            </div>
+                        </div>
+
+                        <!-- أزرار الإجراءات وإضافة الأعمدة والترتيب -->
+                        <div class="filters-bar mt-4">
+                            <div class="filter-item">
+                                <input type="search" id="grades-search-input" placeholder="🔍 ابحث بالاسم أو الرقم الجامعي..." autocomplete="off">
+                            </div>
+                            <div class="filter-item" id="grades-group-filter-wrap">
+                                <select id="grades-group-filter" class="form-control" style="font-weight:700; min-width:170px; cursor:pointer;">
+                                    <option value="ALL">كل مجموعاتي</option>
+                                </select>
+                            </div>
+                            <div class="filter-item">
+                                <select id="grades-sort-select" class="form-control" style="font-weight:700; min-width:210px; cursor:pointer;">
+                                    <option value="id_asc">الترتيب: الرقم الجامعي (تصاعدي)</option>
+                                    <option value="id_desc">الترتيب: الرقم الجامعي (تنازلي)</option>
+                                    <option value="name_asc">الترتيب: أبجدياً بالاسم (أ - ي / A - Z)</option>
+                                    <option value="name_desc">الترتيب: أبجدياً بالاسم (ي - أ / Z - A)</option>
+                                    <option value="total_desc">الترتيب: الدرجات (من الأعلى للأقل 🏆)</option>
+                                    <option value="total_asc">الترتيب: الدرجات (من الأقل للأعلى)</option>
+                                </select>
+                            </div>
+                            <button type="button" id="btn-add-student-to-course" class="btn btn-secondary btn-sm" style="border:1px solid var(--border-color); font-weight:700;">
+                                <i class="fa-solid fa-user-plus"></i> إضافة طالب للمقرر (+)
+                            </button>
+                            <button type="button" id="btn-add-grade-col" class="btn btn-primary btn-sm">
+                                <i class="fa-solid fa-plus-circle"></i> إضافة عمود تقييم (+)
+                            </button>
+                            <button type="button" id="btn-grades-rules" class="btn btn-secondary btn-sm" style="border: 1px solid var(--border-color);">
+                                <i class="fa-solid fa-palette"></i> شروط تلوين الصفوف
+                            </button>
+                            <button type="button" id="btn-export-grades-excel" class="btn btn-primary-accent btn-sm">
+                                <i class="fa-solid fa-file-excel"></i> تصدير شيت الدرجات (Excel)
+                            </button>
+                        </div>
+
+<!-- جدول رصد الدرجات المرن -->
+                        <div class="table-responsive sheet-wrap mt-4">
+                            <table class="academic-table" id="table-grades-sheet">
+                                <thead>
+                                    <!-- يتم توليد الأعمدة ديناميكياً مع زر الإضافة -->
+                                </thead>
+                                <tbody>
+                                    <!-- يتم ملء الطلاب وخانات الدرجات هنا -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 10. شاشة إعداد المقرر والمعيدين والسكاشن (Course Management) -->
+                <section id="view-course-mgmt" class="content-view">
+                    <div id="course-mgmt-root"></div>
+                </section>
+
+            </main>
+            <footer class="site-credit">
+                <i class="fa-solid fa-code"></i>تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الهندسة جامعة مايو بالقاهرة<i class="fa-solid fa-code"></i>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- 4. شاشة عرض رمز الـ QR المتجدد الفورية (Projector Screen) -->
+    <!-- ======================================================== -->
+    <div id="qr-session-modal" class="fullscreen-modal d-none">
+        <div class="qr-modal-container">
+            <!-- الشريط العلوي لشاشة المحاضرة -->
+            <div class="qr-screen-header">
+                <div class="qr-brand-meta">
+                    <img src="logo.jpg" alt="MUC Logo" class="qr-brand-logo">
+                    <div>
+                        <h2 id="qr-display-course-name">مقرر: نظم قواعد البيانات</h2>
+                        <p id="qr-display-meta-info">قاعة 204 — د. أحمد محمد — جامعة مايو بالقاهرة</p>
+                    </div>
+                </div>
+
+<div class="qr-header-actions">
+<!-- الفكرة 2: مؤقت القفل التلقائي الذكي للجلسة مع خيارات الدقيقة والمخصص -->
+                    <div class="auto-timer-control" title="مؤقت إغلاق المحاضرة تلقائياً">
+                        <i class="fa-solid fa-hourglass-start" style="color: #FDE047;"></i>
+                        <select id="select-auto-close-timer" class="timer-select">
+                            <option value="0">بدون مؤقت (يدوي)</option>
+                            <option value="1">دقيقة واحدة (1 min)</option>
+                            <option value="2">دقيقتان (2 mins)</option>
+                            <option value="3">3 دقائق (3 mins)</option>
+                            <option value="5">5 دقائق (5 mins)</option>
+                            <option value="10">10 دقائق (10 mins)</option>
+                            <option value="15">15 دقيقة (15 mins)</option>
+                            <option value="20">20 دقيقة (20 mins)</option>
+                            <option value="custom">وقت مخصص... (Custom)</option>
+                        </select>
+                        <span id="auto-timer-countdown-badge" class="timer-badge d-none">⏳ 00:00</span>
+                    </div>
+
+<button type="button" id="btn-pause-qr-session" class="btn" style="background: #F59E0B; color: #000; font-weight: 800; padding: 0.6rem 1.1rem; border-radius: 8px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);">
+                        <i class="fa-solid fa-pause"></i> <span id="btn-pause-qr-text">Pause Session</span>
+                    </button>
+
+                    <button type="button" id="btn-fullscreen-toggle" class="btn-control" title="تكبير الشاشة">
+                        <i class="fa-solid fa-expand"></i>
+                    </button>
+                    
+                    <button type="button" id="btn-end-session" class="btn btn-danger">
+                        <i class="fa-solid fa-stop"></i> إنهاء جلسة الحضور
+                    </button>
+
+                </div>
+            </div>
+
+            <!-- قلب شاشة الـ QR: مقسم إلى الرمز + قائمة الحضور اللحظية -->
+            <div class="qr-screen-body">
+                <!-- قسم الـ QR والعداد -->
+                <div class="qr-display-box">
+                    <div class="qr-code-wrapper" id="qr-canvas-target">
+                        <!-- هنا يُرسم الـ QR الديناميكي المتجدد -->
+                    </div>
+
+                    <div class="qr-countdown-container">
+                        <div class="countdown-bar-wrapper">
+                            <div id="qr-countdown-progress" class="countdown-progress-bar"></div>
+                        </div>
+                        <div class="countdown-text-row">
+                            <span><i class="fa-solid fa-arrows-rotate fa-spin"></i> يتجدد الرمز تلقائياً خلال:</span>
+                            <strong id="qr-countdown-seconds">00:20</strong>
+                        </div>
+                    </div>
+
+                    <div class="qr-instructions">
+                        <p><i class="fa-solid fa-camera"></i> وجّه كاميرا هاتفك المحمول نحو الرمز وسجل رقمك الجامعي لتثبيت الحضور</p>
+                        <p id="qr-last-updated-stamp" style="font-size:11px; color:#E5C158; margin-top:4px; font-weight:700;">--</p>
+                    </div>
+                </div>
+
+                <!-- قسم البث المباشر للحضور (Realtime Live Attendance Stream) -->
+                <div class="qr-live-feed-box">
+                    <div class="live-feed-header">
+                        <div class="live-stats">
+                            <span class="live-pulse"></span>
+                            <h4>تسجيل الحضور المباشر</h4>
+                        </div>
+
+                        <!-- الزرار في قلب كارت الحضور مباشرة -->
+                        <button type="button" id="btn-ask-students" class="btn-ask-circle" title="اسأل طلابك">
+                            <i class="fa-solid fa-dice fa-bounce"></i>
+                            <span id="btn-ask-text">اسأل طلابك</span>
+                        </button>
+
+                        <div class="live-counts-badge">
+                            <span id="qr-present-count">0</span> / <span id="qr-total-count">0</span> <span id="qr-student-unit-text">Students</span>
+                            (<span id="qr-attendance-rate">0%</span>)
+                        </div>
+                    </div>
+
+                    <!-- الفكرة 1: شريط التحضير السريع بدون ترقيع ترجمة -->
+                    <div class="quick-manual-checkin-bar">
+                        <div class="quick-input-wrap">
+                            <i class="fa-solid fa-bolt" style="color: #FDE047;"></i>
+                            <input type="text" id="input-quick-checkin-id" autocomplete="off" inputmode="numeric">
+                        </div>
+                        <button type="button" id="btn-submit-quick-checkin" class="btn-quick-checkin">
+                            <i class="fa-solid fa-check"></i> <span id="btn-quick-checkin-label">Check In</span>
+                        </button>
+                    </div>
+
+                    <div class="live-feed-list" id="qr-live-stream-list">
+                        <!-- تظهر أسماء الطلاب فور مسح الرمز بدون تحديث الصفحة -->
+                        <div class="empty-state-live">
+                            <i class="fa-solid fa-qrcode"></i>
+                            <p>في انتظار قيام الطلاب بمسح رمز الـ QR...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- نافذة رادار القفشات والغش الأكاديمي الطريفة -->
+            <div id="radar-alert-banner" class="radar-alert-box d-none">
+                <div class="radar-content">
+                    <div class="radar-icon-pulse">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <div class="radar-text-box">
+                        <div class="radar-title-row">
+                            <span class="radar-badge">🚨 رادار مكافحة الغش — جامعة مايو</span>
+                            <span id="radar-time" class="radar-time">الآن</span>
+                        </div>
+                        <h3 id="radar-main-msg">تم رصد محاولة تسجيل غير نظامية!</h3>
+                        <p id="radar-joke-sub" class="radar-joke">يا بشمهندس ركّز في المحاضرة وسيب صاحبك ييجي! 😂</p>
+                    </div>
+                    <button type="button" id="btn-close-radar" class="btn-close-radar" title="إغلاق التنبيه">✖</button>
+                </div>
+            </div>
+
+<div class="credit-on-dark">
+                <i class="fa-solid fa-code"></i>Designed and developed by Faculty of Engineering, May University in Cairo<i class="fa-solid fa-code"></i>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ======================================================== -->
+    <!-- 6. نافذة التعديل اليدوي لسجل الحضور (Manual Override & Audit) -->
+    <!-- ======================================================== -->
+    <div id="modal-edit-attendance" class="modal-backdrop d-none">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-user-pen"></i> تعديل حضور طالب (توثيق أكاديمي)</h3>
+                <button class="btn-icon-subtle modal-close"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="form-edit-attendance" class="modal-body">
+                <input type="hidden" id="edit-record-id">
+                <div class="student-brief-banner">
+                    <span id="edit-student-name">--</span>
+                    <strong id="edit-student-id">--</strong>
+                </div>
+
+                <div class="form-group mt-4">
+                    <label>الحالة الأكاديمية الجديدة</label>
+                    <select id="edit-status-select" required>
+                        <option value="Present">حاضر (Present)</option>
+                        <option value="Late">متأخر (Late)</option>
+                        <option value="Absent">غائب (Absent)</option>
+                        <option value="Excused">غياب بعذر معتمد (Excused)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>سبب التعديل الأكاديمي (يُسجل في سجلات التدقيق Audit Log)</label>
+                    <textarea id="edit-reason-input" rows="3" placeholder="مثال: عذر طبي معتمد، مشكلة في هاتف الطالب أثناء المسح..." required></textarea>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary modal-close">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">اعتماد وتوثيق التعديل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- حاوية التنبيهات المنبثقة (Toast Notifications) -->
+    <div id="toast-container" class="toast-container"></div>
+
+<!-- تحميل محرك المنظومة التنفيذي -->
+    <script type="module" src="script.js?v=20261121"></script>
+    <script type="module" src="course-mgmt.js?v=20261113"></script>
+    <!-- نافذة ضبط شروط وألوان تلوين صفوف الدرجات -->
+    <div id="modal-grades-rules" class="modal-backdrop d-none">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-palette"></i> ضبط شروط تلوين صفوف الطلاب</h3>
+                <button class="btn-icon-subtle modal-close"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-subtle" style="margin-bottom:0.75rem;">حدد الشروط والألوان التي تريد تلوين صف الطالب بها تلقائياً (من لم ينطبق عليه شرط يظل أبيض عادي):</p>
+                
+                <!-- قائمة الشروط المضافة حالياً -->
+                <div id="grades-rules-list" style="margin-bottom:1rem; max-height:160px; overflow-y:auto; border:1px solid var(--border-color); border-radius:6px; padding:6px; background:var(--bg-base);">
+                </div>
+
+                <!-- نموذج إضافة شرط ولون جديد -->
+                <form id="form-add-grade-rule" style="background:var(--bg-table-zebra); padding:10px; border-radius:6px; border:1px solid var(--border-color);">
+                    <h4 style="font-size:12px; margin-bottom:8px; font-weight:700;"><i class="fa-solid fa-plus"></i> إضافة شرط جديد:</h4>
+                    <div class="grid-2">
+                        <div class="form-row">
+                            <label style="font-size:11px;">تطبيق الشرط على:</label>
+                            <select id="rule-target" class="form-control" style="font-size:12px; padding:4px 6px;">
+                                <option value="total">المجموع الكلي</option>
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <label style="font-size:11px;">العملية:</label>
+                            <select id="rule-op" class="form-control" style="font-size:12px; padding:4px 6px;">
+                                <option value="<">أقل من (&lt;)</option>
+                                <option value="<=">أقل من أو يساوي (&le;)</option>
+                                <option value=">=">أكبر من أو يساوي (&ge;)</option>
+                                <option value=">">أكبر من (&gt;)</option>
+                                <option value="==">يساوي (=)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid-2" style="margin-top:6px;">
+                        <div class="form-row">
+                            <label style="font-size:11px;">الدرجة:</label>
+                            <input type="number" id="rule-val" class="form-control" placeholder="مثال: 20" step="0.5" required style="font-size:12px; padding:4px 6px;">
+                        </div>
+                        <div class="form-row">
+                            <label style="font-size:11px;">لون تظليل الصف:</label>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <input type="color" id="rule-color" value="#FECACA" style="width:42px; height:30px; padding:1px; border:1px solid var(--border-color); border-radius:4px; cursor:pointer;">
+                                <span id="color-preview-text" style="font-size:11px; font-weight:700;">أحمر تنبيه</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm btn-block" style="margin-top:10px;">
+                        <i class="fa-solid fa-check"></i> حفظ وإضافة هذا الشرط
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة إضافة طالب جديد للمقرر -->
+    <div id="modal-add-course-student" class="modal-backdrop d-none">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-user-plus"></i> إضافة طالب جديد للمقرر</h3>
+                <button class="btn-icon-subtle modal-close"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <form id="form-add-course-student">
+                    <div class="form-row">
+                        <label>الرقم الجامعي (Academic ID):</label>
+                        <input type="text" id="new-std-id" class="form-control" placeholder="مثال: 25120999" required autocomplete="off">
+                    </div>
+                    <div class="form-row">
+                        <label>اسم الطالب بالكامل:</label>
+                        <input type="text" id="new-std-name" class="form-control" placeholder="الاسم الرباعي للطالب" required autocomplete="off">
+                    </div>
+                    <div class="form-row">
+                        <label>المجموعة الرسمية / السكشن:</label>
+                        <select id="new-std-group" class="form-control" required style="font-weight:700; cursor:pointer;">
+                            <option value="جروب 1" selected>جروب 1</option>
+                            <option value="جروب 2">جروب 2</option>
+                            <option value="جروب 3">جروب 3</option>
+                            <option value="جروب 4">جروب 4</option>
+                            <option value="جروب 5">جروب 5</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block btn-sm mt-4">
+                        <i class="fa-solid fa-check"></i> حفظ وقيد الطالب في المقرر
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+
+<!-- قائمة الاختصارات الأكاديمية السريعة (Right-Click Context Menu) -->
+    <div id="muc-context-menu" class="muc-context-menu notranslate d-none"></div>
+<!--
+    <script>
+    (function () {
+        // 1. قفل اختصارات فحص الكود وحفظ الصفحة (F12, Ctrl+U, Ctrl+S, Ctrl+Shift+I/J/C)
+        window.addEventListener("keydown", function (e) {
+            var key = (e.key || "").toLowerCase();
+            if (
+                e.key === "F12" ||
+                e.keyCode === 123 ||
+                (e.ctrlKey && e.shiftKey && (key === "i" || key === "j" || key === "c")) ||
+                (e.ctrlKey && (key === "u" || key === "s"))
+            ) {
+                e.preventDefault();
+                e.stopPropagation();
+                return false;
+            }
+            if (e.key === "Escape") {
+                document.getElementById("muc-context-menu")?.classList.add("d-none");
+            }
+        }, true);
+
+        function esc(s) {
+            return String(s || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function hideMenu() {
+            var m = document.getElementById("muc-context-menu");
+            if (m) m.classList.add("d-none");
+        }
+
+        function detectRowStudent(target) {
+            if (!target || typeof target.closest !== "function") return null;
+            var tr = target.closest("tbody tr");
+            if (!tr) return null;
+
+            var sid = tr.getAttribute("data-sid") || tr.getAttribute("data-student-id") || "";
+            if (!sid) {
+                var cell = tr.querySelector("[data-student]");
+                if (cell) sid = cell.getAttribute("data-student") || "";
+            }
+            if (!sid) {
+                var td2 = tr.querySelector("td:nth-child(2)");
+                if (td2 && /^\d{6,10}$/.test(td2.innerText.trim())) {
+                    sid = td2.innerText.trim();
+                }
+            }
+            if (!sid) return null;
+
+            var nameEl = tr.querySelector(".col-student-name span") || tr.querySelector(".col-student-name") || tr.querySelector("td:nth-child(3)");
+            var rawName = nameEl ? nameEl.innerText.split(/\r?\n/)[0].replace(/Issue Warn.*|Document.*|اعتماد.*|وثيقة.*/g, "").trim() : sid;
+
+            return { tr: tr, studentId: sid, name: rawName };
+        }
+
+        // 2. التقاط الكليك يمين في كل الصفحات
+        window.addEventListener("contextmenu", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+
+            var appLayout = document.getElementById("app-layout");
+            var authScreen = document.getElementById("auth-screen");
+            var isLoggedIn = appLayout && !appLayout.classList.contains("d-none") && (!authScreen || authScreen.classList.contains("d-none"));
+
+            // في شاشة تسجيل الدخول من الخارج: لا يفتح أي شيء نهائياً
+            if (!isLoggedIn) {
+                hideMenu();
+                return false;
+            }
+
+            var menuEl = document.getElementById("muc-context-menu");
+            if (!menuEl) return false;
+
+            var isEn = (localStorage.getItem("muc_lang") || document.documentElement.lang || "en") === "en";
+            var docObj = (window.AppState && window.AppState.currentDoctor) || {};
+            var isTA = docObj.role === "ta" || (document.querySelector('.nav-item[data-view="course-mgmt"]')?.style.display === "none");
+            var userName = docObj.name || document.getElementById("sidebar-doctor-name")?.innerText || "Faculty Member";
+            var rowStd = detectRowStudent(e.target);
+
+            menuEl.dir = isEn ? "ltr" : "rtl";
+            var html = "";
+
+            // أ) إذا ضغط الدكتور أو المعيد كليك يمين على صف طالب في الجدول
+            if (rowStd) {
+                html += '<div class="muc-ctx-header"><strong>' + esc(rowStd.name) + '</strong><span>ID: ' + esc(rowStd.studentId) + '</span></div>';
+                html += '<div class="muc-ctx-section-title">' + (isEn ? "Student Actions" : "إجراءات الطالب") + '</div>';
+                html += '<button type="button" class="muc-ctx-item" data-act="copy-id" data-val="' + esc(rowStd.studentId) + '"><span class="muc-ctx-item-main"><i class="fa-regular fa-copy"></i><span>' + (isEn ? "Copy Academic ID" : "نسخ الرقم الجامعي") + '</span></span></button>';
+                html += '<button type="button" class="muc-ctx-item" data-act="copy-name" data-val="' + esc(rowStd.name) + '"><span class="muc-ctx-item-main"><i class="fa-solid fa-user-check"></i><span>' + (isEn ? "Copy Student Name" : "نسخ اسم الطالب") + '</span></span></button>';
+                html += '<button type="button" class="muc-ctx-item" data-act="bonus-plus" data-sid="' + esc(rowStd.studentId) + '" data-sname="' + esc(rowStd.name) + '"><span class="muc-ctx-item-main"><i class="fa-solid fa-circle-plus"></i><span>' + (isEn ? "Award Bonus (+1 Mark)" : "إضافة درجة بونص (+1)") + '</span></span><span class="muc-ctx-shortcut">+1</span></button>';
+                html += '<button type="button" class="muc-ctx-item" data-act="bonus-minus" data-sid="' + esc(rowStd.studentId) + '" data-sname="' + esc(rowStd.name) + '"><span class="muc-ctx-item-main"><i class="fa-solid fa-circle-minus"></i><span>' + (isEn ? "Apply Deduction (-1 Mark)" : "خصم درجة (-1)") + '</span></span><span class="muc-ctx-shortcut">-1</span></button>';
+                if (!isTA) {
+                    html += '<button type="button" class="muc-ctx-item" data-act="print-std-doc" data-sid="' + esc(rowStd.studentId) + '"><span class="muc-ctx-item-main"><i class="fa-solid fa-file-signature"></i><span>' + (isEn ? "Print Disciplinary Document" : "طباعة وثيقة إنذار الطالب") + '</span></span></button>';
+                }
+                html += '<div class="muc-ctx-divider"></div>';
+            } else {
+                var roleTitle = isTA ? (isEn ? "Teaching Assistant Portal" : "بوابة عضو الهيئة المعاونة") : (isEn ? "Course Instructor Portal" : "بوابة أستاذ المقرر");
+                html += '<div class="muc-ctx-header"><strong>' + esc(userName) + '</strong><span>' + roleTitle + '</span></div>';
+            }
+
+            // ب) اختصارات التنقل السريع والجلسات والتقارير
+            html += '<div class="muc-ctx-section-title">' + (isEn ? "Quick Navigation & Sessions" : "التنقل السريع والجلسات") + '</div>';
+            html += '<button type="button" class="muc-ctx-item" data-act="start-qr"><span class="muc-ctx-item-main"><i class="fa-solid fa-qrcode"></i><span>' + (isTA ? (isEn ? "Start Section QR Session" : "بدء جلسة حضور السكشن (QR)") : (isEn ? "Start Lecture QR Session" : "بدء جلسة حضور المحاضرة (QR)")) + '</span></span></button>';
+            html += '<button type="button" class="muc-ctx-item" data-act="go-view" data-view="dashboard"><span class="muc-ctx-item-main"><i class="fa-solid fa-calendar-day"></i><span>' + (isEn ? "Courses & Schedule" : "المقررات والجدول الدراسي") + '</span></span></button>';
+            html += '<button type="button" class="muc-ctx-item" data-act="go-view" data-view="sheet"><span class="muc-ctx-item-main"><i class="fa-solid fa-table"></i><span>' + (isEn ? "Attendance Sheet" : "كشف الحضور والغياب") + '</span></span></button>';
+            html += '<button type="button" class="muc-ctx-item" data-act="go-view" data-view="grades"><span class="muc-ctx-item-main"><i class="fa-solid fa-award"></i><span>' + (isEn ? "Coursework Gradebook" : "شيت رصد الدرجات") + '</span></span></button>';
+            if (!isTA) {
+                html += '<button type="button" class="muc-ctx-item" data-act="go-view" data-view="course-mgmt"><span class="muc-ctx-item-main"><i class="fa-solid fa-sliders"></i><span>' + (isEn ? "Course & Sections Setup" : "إدارة المقرر والسكاشن") + '</span></span></button>';
+            }
+            html += '<div class="muc-ctx-divider"></div>';
+            html += '<div class="muc-ctx-section-title">' + (isEn ? "Export & Display" : "التصدير والعرض") + '</div>';
+            html += '<button type="button" class="muc-ctx-item" data-act="export-att"><span class="muc-ctx-item-main"><i class="fa-solid fa-file-excel"></i><span>' + (isEn ? "Export Attendance (Excel)" : "تصدير كشف الحضور (Excel)") + '</span></span></button>';
+            html += '<button type="button" class="muc-ctx-item" data-act="export-grd"><span class="muc-ctx-item-main"><i class="fa-solid fa-file-arrow-down"></i><span>' + (isEn ? "Export Gradebook (Excel)" : "تصدير شيت الدرجات (Excel)") + '</span></span></button>';
+            if (!isTA) {
+                html += '<button type="button" class="muc-ctx-item" data-act="print-warn-all"><span class="muc-ctx-item-main"><i class="fa-solid fa-print"></i><span>' + (isEn ? "Official Warning Letters (PDF)" : "خطابات الشؤون الرسمية (PDF)") + '</span></span></button>';
+            }
+            html += '<button type="button" class="muc-ctx-item" data-act="toggle-theme"><span class="muc-ctx-item-main"><i class="fa-solid fa-circle-half-stroke"></i><span>' + (isEn ? "Toggle Dark / Light Mode" : "تبديل المظهر (نهاري / ليلي)") + '</span></span></button>';
+
+            menuEl.innerHTML = html;
+            menuEl.classList.remove("d-none");
+
+            var rect = menuEl.getBoundingClientRect();
+            var left = e.clientX;
+            var top = e.clientY;
+            if (left + rect.width > window.innerWidth - 12) left = Math.max(12, window.innerWidth - rect.width - 12);
+            if (top + rect.height > window.innerHeight - 12) top = Math.max(12, window.innerHeight - rect.height - 12);
+            menuEl.style.left = left + "px";
+            menuEl.style.top = top + "px";
+
+            return false;
+        }, true);
+
+        // 3. تنفيذ الأوامر عند الضغط على أي خيار
+        document.addEventListener("click", async function (e) {
+            var menuEl = document.getElementById("muc-context-menu");
+            if (!menuEl || menuEl.classList.contains("d-none")) return;
+
+            var item = e.target.closest(".muc-ctx-item");
+            if (!item) {
+                hideMenu();
+                return;
+            }
+
+            var act = item.getAttribute("data-act");
+            var isEn = (localStorage.getItem("muc_lang") || document.documentElement.lang || "en") === "en";
+            hideMenu();
+
+            if (act === "copy-id" || act === "copy-name") {
+                var val = item.getAttribute("data-val") || "";
+                await navigator.clipboard.writeText(val);
+                if (window.showToast) window.showToast(isEn ? "Copied to clipboard: " + val : "تم النسخ إلى الحافظة: " + val, "success");
+            } else if (act === "bonus-plus" || act === "bonus-minus") {
+                var sid = item.getAttribute("data-sid");
+                var sname = item.getAttribute("data-sname");
+                var delta = act === "bonus-plus" ? 1 : -1;
+                var courseId = (window.AppState && window.AppState.sheetCourse && window.AppState.sheetCourse.id) || window.currentGradesCourseId || (window.AppState && window.AppState.courses && window.AppState.courses[0] && window.AppState.courses[0].id);
+                if (courseId) {
+                    var bKey = "muc_bonuses_" + courseId;
+                    var bData = JSON.parse(localStorage.getItem(bKey) || "{}");
+                    bData[sid] = (parseFloat(bData[sid]) || 0) + delta;
+                    if (bData[sid] === 0) delete bData[sid];
+                    localStorage.setItem(bKey, JSON.stringify(bData));
+                    if (window.renderCourseSheet && document.getElementById("view-sheet")?.classList.contains("active")) window.renderCourseSheet();
+                    if (window.showToast) window.showToast(isEn ? (delta > 0 ? "Added (+1) bonus mark for " : "Applied (-1) deduction for ") + sname : (delta > 0 ? "تمت إضافة (+1) بونص للطالب " : "تم خصم (-1) درجة من الطالب ") + sname, delta > 0 ? "success" : "warning");
+                }
+            } else if (act === "print-std-doc") {
+                var targetSid = item.getAttribute("data-sid");
+                var docBtn = document.querySelector('.btn-print-parent[data-sid="' + targetSid + '"]');
+                if (docBtn) {
+                    docBtn.click();
+                } else if (window.AppState && window.printOfficialDisciplinaryLetter) {
+                    var std = (window.AppState.students || []).find(function (s) { return String(s.studentId) === String(targetSid); });
+                    var crs = window.AppState.sheetCourse || (window.AppState.courses && window.AppState.courses[0]);
+                    if (std && crs) window.printOfficialDisciplinaryLetter(std, crs, "FIRST_WARNING", []);
+                }
+            } else if (act === "start-qr") {
+                document.querySelector('.nav-item[data-view="dashboard"]')?.click();
+                setTimeout(function () {
+                    var qrBtn = document.querySelector(".btn-start-direct-qr");
+                    if (qrBtn) qrBtn.click();
+                }, 100);
+            } else if (act === "go-view") {
+                var v = item.getAttribute("data-view");
+                document.querySelector('.nav-item[data-view="' + v + '"]')?.click();
+            } else if (act === "export-att") {
+                document.querySelector('.nav-item[data-view="sheet"]')?.click();
+                setTimeout(function () {
+                    document.getElementById("btn-export-sheet-csv")?.click();
+                }, 100);
+            } else if (act === "export-grd") {
+                if (typeof window.exportGradesToExcel === "function") window.exportGradesToExcel();
+                else document.getElementById("btn-export-grades-excel")?.click();
+            } else if (act === "print-warn-all") {
+                if (typeof window.generateOfficialWarningLetter === "function") window.generateOfficialWarningLetter();
+            } else if (act === "toggle-theme") {
+                document.getElementById("theme-toggle-btn")?.click();
+            }
+        });
+
+        window.addEventListener("scroll", hideMenu, true);
+        window.addEventListener("resize", hideMenu);
+    })();
+    </script>
+     -->
+    <!-- ======================================================== -->
+    <!-- نافذة التأكيد الاحترافية الموحدة (Custom Confirm Dialog) -->
+    <!-- ======================================================== -->
+    <div id="modal-confirm-dialog" class="modal-backdrop d-none">
+        <div class="modal-card" style="max-width: 420px; text-align: center; padding: 1.8rem 1.5rem; border-radius: 12px; border: 1px solid var(--border-color); box-shadow: 0 20px 40px rgba(0,0,0,0.25);">
+            <div id="confirm-icon-box" style="width: 58px; height: 58px; border-radius: 50%; background: #FEE2E2; color: #DC2626; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; margin: 0 auto 1.1rem; box-shadow: 0 4px 12px rgba(220, 38, 38, 0.15);">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 id="confirm-dialog-title" style="font-size: 1.2rem; font-weight: 800; margin-bottom: 0.6rem; color: var(--text-main);">تأكيد الحذف</h3>
+            <p id="confirm-dialog-message" style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 1.6rem;">رسالة التأكيد</p>
+            <input type="text" id="confirm-dialog-input" class="form-control d-none" style="margin-bottom: 1.25rem; text-align: center; font-weight: 700; font-size: 1rem;">
+            <div style="display: flex; gap: 0.85rem; justify-content: center;">
+                <button type="button" id="btn-dialog-cancel" class="btn btn-secondary" style="flex: 1; padding: 0.65rem 1rem; font-weight: 700; border-radius: 6px;">إلغاء</button>
+                <button type="button" id="btn-dialog-confirm" class="btn btn-danger" style="flex: 1; padding: 0.65rem 1rem; font-weight: 700; border-radius: 6px;">حذف</button>
+            </div>
+        </div>
+    </div>
+    <!-- Custom Confirm Modal -->
+<div id="custom-confirm-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.65); backdrop-filter:blur(4px); z-index:99999; justify-content:center; align-items:center;">
+    <div style="background:var(--bg-surface, #1e1e2e); border:1px solid var(--border-color, #313244); padding:24px; border-radius:16px; width:100%; max-width:400px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.5); text-align:center; direction:rtl; animation: modalPopupAnim 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);">
+        <div style="font-size:36px; margin-bottom:12px;">⚠️</div>
+        <h3 id="custom-confirm-title" style="color:var(--text-main, #cdd6f4); font-size:18px; font-weight:700; margin-bottom:8px;">تأكيد الإجراء</h3>
+        <p id="custom-confirm-text" style="color:var(--text-muted, #a6adc8); font-size:14px; line-height:1.6; margin-bottom:20px;">هل أنت متأكد من هذا الإجراء؟</p>
+        <div style="display:flex; gap:10px; justify-content:center;">
+            <button id="custom-confirm-yes" style="background:#EF4444; color:#fff; border:none; padding:10px 20px; border-radius:8px; font-weight:700; cursor:pointer; flex:1;">تأكيد</button>
+            <button id="custom-confirm-no" style="background:var(--bg-card, #313244); color:var(--text-main, #cdd6f4); border:1px solid var(--border-color); padding:10px 20px; border-radius:8px; font-weight:700; cursor:pointer; flex:1;">إلغاء</button>
+        </div>
+    </div>
+</div>
+
+<style>
+@keyframes modalPopupAnim {
+    0% { transform: scale(0.8); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
+</style>
+    <!-- نافذة تحديد عدد الطلاب لسؤالهم -->
+    <div id="modal-ask-count" class="modal-backdrop d-none">
+        <div class="modal-card" style="max-width: 380px; text-align: center; padding: 1.8rem; border-radius: 16px; border: 2px solid var(--muc-accent);">
+            <div style="width: 60px; height: 60px; border-radius: 50%; background: #FEF3C7; color: #B45309; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; margin: 0 auto 1rem;">
+                <i class="fa-solid fa-clipboard-question"></i>
+            </div>
+            <h3 id="ask-count-title" style="font-size: 1.25rem; font-weight: 800; margin-bottom: 0.5rem;">اسأل طلابك</h3>
+            <p id="ask-count-subtitle" class="text-subtle" style="font-size: 0.88rem; margin-bottom: 1.25rem;">كم عدد الطلاب المطلوب اختيارهم عشوائياً من الحاضرين؟</p>
+            <input type="number" id="ask-students-count" class="form-control" min="1" value="1" style="font-size: 1.4rem; text-align: center; font-weight: 800; height: 50px; margin-bottom: 1.25rem;">
+            <div style="display: flex; gap: 0.75rem;">
+                <button type="button" id="btn-cancel-ask" class="btn btn-secondary" style="flex: 1;">إلغاء</button>
+                <button type="button" id="btn-start-roulette" class="btn btn-primary-accent" style="flex: 1.5; font-weight: 800;">
+                    <i class="fa-solid fa-play"></i> بدء السحب
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- شاشة استعراض القرعة الروليت الفخمة (5 ثواني إثارة) -->
+    <div id="modal-roulette-show" class="modal-backdrop d-none" style="background: rgba(10, 15, 30, 0.92); z-index: 3000;">
+        <div style="width: 95%; max-width: 650px; text-align: center; color: #fff;">
+            <div id="roulette-anim-header">
+                <div style="display: inline-block; background: var(--muc-accent); color: #000; font-weight: 800; font-size: 0.85rem; padding: 4px 16px; border-radius: 50px; margin-bottom: 1rem; box-shadow: 0 0 15px var(--muc-accent);">
+                    🎲 <span id="roulette-status-badge">جاري الاختيار العشوائي...</span>
+                </div>
+            </div>
+
+            <!-- صندوق تقليب الأسماء السريع -->
+            <div id="roulette-box" style="background: rgba(255, 255, 255, 0.06); border: 2px solid rgba(197, 155, 39, 0.5); border-radius: 20px; padding: 2.5rem 1.5rem; margin: 1rem 0; box-shadow: 0 0 40px rgba(197, 155, 39, 0.25);">
+                <div id="roulette-spinner-name" style="font-size: 1.9rem; font-weight: 800; color: #FDE047; min-height: 45px; text-shadow: 0 0 20px rgba(253, 224, 71, 0.6);">
+                    ...
+                </div>
+                <div id="roulette-spinner-id" style="font-size: 1.1rem; color: #94A3B8; font-family: monospace; margin-top: 6px;">
+                    --------
+                </div>
+            </div>
+
+            <!-- الحاوية النهائية لعرض الفائزين بعد انتهاء الـ 5 ثواني -->
+            <div id="roulette-final-results" class="d-none" style="margin-top: 1rem;">
+                <h4 id="roulette-winner-title" style="color: #4ADE80; font-size: 1.3rem; margin-bottom: 1rem;">
+                    🏆 الطلاب المختارون للإجابة:
+                </h4>
+                <div id="roulette-winners-list" style="display: flex; flex-direction: column; gap: 0.75rem; max-height: 40vh; overflow-y: auto;">
+                    <!-- كروت الطلاب المختارين -->
+                </div>
+                <button type="button" id="btn-close-roulette" class="btn btn-primary-accent btn-lg" style="margin-top: 1.5rem; font-weight: 800; border-radius: 50px; padding: 0.7rem 2.5rem;">
+                    تم / إغلاق
+                </button>
+            </div>
+        </div>
+    </div>
+    <!-- الحاوية المخصصة للطباعة الرسمية المتطابقة مع الورقة -->
+<div id="official-warning-print-view" class="print-only"></div>
+        <!-- ======================================================== -->
+    <!-- الفكرة 3: نافذة ملخص الحضور اللحظي بعد إغلاق الجلسة مباشرة -->
+    <!-- ======================================================== -->
+    <div id="modal-session-summary" class="modal-backdrop d-none" style="z-index: 9999;">
+        <div class="modal-card" style="max-width: 580px; padding: 1.5rem; border: 2px solid var(--muc-primary); border-radius: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem; margin-bottom: 1rem;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <div style="width: 38px; height: 38px; border-radius: 50%; background: #DCFCE7; color: #16A34A; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">
+                        <i class="fa-solid fa-clipboard-check"></i>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 1.15rem; font-weight: 800; margin: 0; color: var(--text-main);">ملخص حضور المحاضرة المكتملة</h3>
+                        <span id="summary-session-meta" style="font-size: 0.8rem; color: var(--text-muted);">--</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-icon-subtle modal-close"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- كروت الإحصائيات السريعة -->
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1.25rem;">
+                <div style="background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 10px; padding: 0.75rem; text-align: center;">
+                    <span style="font-size: 0.75rem; color: #166534; font-weight: 700; display: block;">حضروا المحاضرة</span>
+                    <strong id="summary-present-count" style="font-size: 1.4rem; color: #15803D;">0</strong>
+                </div>
+                <div style="background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; padding: 0.75rem; text-align: center;">
+                    <span style="font-size: 0.75rem; color: #991B1B; font-weight: 700; display: block;">الغياب المسجل</span>
+                    <strong id="summary-absent-count" style="font-size: 1.4rem; color: #DC2626;">0</strong>
+                </div>
+                <div style="background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 10px; padding: 0.75rem; text-align: center;">
+                    <span style="font-size: 0.75rem; color: #92400E; font-weight: 700; display: block;">نسبة الحضور</span>
+                    <strong id="summary-rate-pct" style="font-size: 1.4rem; color: #B45309;">0%</strong>
+                </div>
+            </div>
+
+            <!-- قائمة تنبيه الطلاب المعرضين للإنذار أو الحرمان -->
+            <div style="margin-bottom: 1.25rem;">
+                <h4 style="font-size: 0.88rem; font-weight: 800; color: #DC2626; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-triangle-exclamation"></i> طلاب دخلوا مرحلة الخطر (إنذار / حرمان):
+                </h4>
+                <div id="summary-at-risk-list" style="max-height: 140px; overflow-y: auto; background: var(--bg-base); border: 1px solid var(--border-color); border-radius: 8px; padding: 6px;">
+                    <!-- يتم الملء ديناميكياً -->
+                </div>
+            </div>
+
+            <!-- أزرار الإجراءات السريعة -->
+            <div style="display: flex; gap: 0.75rem;">
+                <button type="button" id="btn-summary-export-excel" class="btn btn-primary" style="flex: 1.5; font-weight: 700;">
+                    <i class="fa-solid fa-file-excel"></i> تصدير إكسيل هذه المحاضرة فوراً
+                </button>
+                <button type="button" class="btn btn-secondary modal-close" style="flex: 1; font-weight: 700;">
+                    إغلاق ومتابعة
+                </button>
+            </div>
+        </div>
+    </div>
+<!-- ======================================================== -->
+    <!-- 📴 نافذة تسجيل الحضور بدون إنترنت (Offline Roll Call) -->
+    <!-- ======================================================== -->
+    <div id="modal-offline-attendance" class="modal-backdrop d-none" style="z-index: 9999;">
+        <div class="modal-card" style="max-width: 650px; max-height: 90vh; display: flex; flex-direction: column; border-radius: 16px; border: 2px solid #C59B27;">
+            <div class="modal-header" style="background: var(--bg-surface); padding: 1rem 1.25rem;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <div style="width:36px; height:36px; border-radius:50%; background:#FEF3C7; color:#B45309; display:flex; align-items:center; justify-content:center; font-size:1.1rem;">
+                        <i class="fa-solid fa-wifi-slash"></i>
+                    </div>
+                    <div>
+                        <h3 id="offline-modal-title" style="margin:0; font-size:1.15rem; font-weight:800;">Offline Roll Call</h3>
+                        <span id="offline-modal-sub" style="font-size:0.8rem; color:var(--text-muted);">Stored locally on this device and synced when connected</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-icon-subtle modal-close"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- شريط البحث والتحضير السريع -->
+            <div style="padding: 0.75rem 1.25rem; background: var(--bg-base); border-bottom: 1px solid var(--border-color); display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <div style="flex:1; min-width: 200px; position:relative;">
+                    <input type="search" id="offline-search-input" placeholder="Search by name or student ID..." style="width:100%; padding:6px 10px; border-radius:6px; border:1px solid var(--border-color); font-size:12px; outline:none;">
+                </div>
+                <button type="button" id="btn-offline-mark-all" class="btn btn-secondary btn-sm" style="font-size:11px; font-weight:700;">
+                    <i class="fa-solid fa-check-double"></i> <span id="btn-offline-mark-all-text">Mark All</span>
+                </button>
+                <div style="font-size:12px; font-weight:800; background:#DCFCE7; color:#15803D; padding:4px 10px; border-radius:20px;">
+                    <span id="offline-present-label">Present:</span> <span id="offline-present-counter">0</span> / <span id="offline-total-counter">0</span>
+                </div>
+            </div>
+
+            <!-- جدول أسماء الطلاب -->
+            <div style="flex:1; overflow-y:auto; padding: 0.5rem 1.25rem;">
+                <table class="academic-table" id="table-offline-rollcall">
+                    <thead>
+                        <tr>
+                            <th style="width:35px; text-align:center;">#</th>
+                            <th id="th-offline-id" style="width:110px; text-align:center;">Academic ID</th>
+                            <th id="th-offline-name" style="text-align:start;">Student Name</th>
+                            <th id="th-offline-status" style="width:110px; text-align:center;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- تملأ بالطلاب ديناميكياً -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- أزرار الحفظ والمزامنة -->
+            <div style="padding: 0.85rem 1.25rem; background: var(--bg-surface); border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <span id="offline-sync-indicator" style="font-size:11px; color:#64748B;">
+                    <i class="fa-solid fa-hard-drive"></i> Saved locally on this device
+                </span>
+                <div style="display:flex; gap:8px;">
+                    <button type="button" id="btn-offline-cancel" class="btn btn-secondary btn-sm modal-close">Cancel</button>
+                    <button type="button" id="btn-save-offline-session" class="btn btn-primary btn-sm" style="font-weight:800; background:#C59B27; color:#000;">
+                        <i class="fa-solid fa-floppy-disk"></i> <span id="btn-save-offline-text">Save Attendance Now</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+<!-- نافذة عرض الـ QR المشفر للبروجيكتور بدون نت -->
+<div id="modal-offline-qr-presenter" class="fullscreen-modal d-none" style="background:#0F172A; z-index: 99999; display: flex; align-items: center; justify-content: center;">
+    <div style="text-align: center; max-width: 520px; width: 95%; margin: auto; padding: 2rem; background: rgba(255,255,255,0.03); border: 1px solid rgba(197,155,39,0.4); border-radius: 16px;">
+        <span class="badge" style="background: #C59B27; color:#000; font-weight:800; font-size:12px; margin-bottom:12px; display:inline-block; padding: 4px 12px; border-radius: 50px;">
+            ⚡ جلسة حضور مشفرة بدون إنترنت (Time-Synced)
+        </span>
+        
+        <!-- قائمة اختيار المقرر مباشرة داخل شاشة البروجيكتور -->
+        <div style="margin-bottom: 1rem;">
+            <label style="color:#CBD5E1; font-size:12px; font-weight:700; display:block; margin-bottom:4px;">المقرر الدراسي المعروض:</label>
+            <select id="off-course-select" class="form-control" style="background:#1E293B; color:#FDE047; font-weight:800; border:1px solid #C59B27; text-align:center; cursor:pointer;">
+                <option value="">جاري تحميل المقررات...</option>
+            </select>
+        </div>
+
+        <div id="offline-qr-target" style="background: #fff; padding: 1.25rem; border-radius: 12px; display: inline-block; box-shadow: 0 0 35px rgba(197,155,39,0.35);"></div>
+
+        <div style="margin-top: 1.25rem; color: #E2E8F0; font-size: 0.95rem;">
+            <span><i class="fa-solid fa-arrows-rotate fa-spin"></i> يتجدد الكود تلقائياً خلال:</span>
+            <strong id="offline-qr-timer-seconds" style="color: #FDE047; font-size: 1.1rem;">15 ثانية</strong>
+        </div>
+
+        <button type="button" id="btn-close-offline-presenter" class="btn btn-danger" style="margin-top: 1.5rem; width: auto; padding: 0.6rem 2.5rem; border-radius: 50px; font-weight: 800;">
+            <i class="fa-solid fa-xmark"></i> إنهاء العرض وإغلاق
+        </button>
+    </div>
+</div>
+
+
+<!-- 1. نافذة اختيار نمط الحضور (منضبطة وبتدعم اللغتين بدون تداخل) -->
+<div id="modal-choose-offline-type" class="modal-backdrop d-none" style="z-index: 99999; align-items: center; justify-content: center;">
+    <div class="modal-card" style="max-width: 440px; text-align: center; padding: 2rem 1.6rem; border-radius: 16px; border: 2px solid #C59B27; background: var(--bg-surface, #fff); box-shadow: 0 20px 50px rgba(0,0,0,0.3);">
+        <div style="width: 60px; height: 60px; border-radius: 50%; background: #FEF3C7; color: #B45309; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; margin: 0 auto 1.2rem;">
+            <i class="fa-solid fa-wifi-slash"></i>
+        </div>
+        <h3 id="choose-offline-course-title" style="font-size: 1.25rem; font-weight: 800; margin-bottom: 0.4rem; color: var(--text-main, #0F172A);">Offline Attendance</h3>
+        <p id="choose-offline-course-sub" style="font-size: 0.88rem; color: var(--text-muted, #64748B); margin-bottom: 1.5rem;">Select check-in mode for this session:</p>
+        
+        <div style="display: flex; flex-direction: column; gap: 0.9rem;">
+            <button type="button" id="btn-opt-offline-qr" class="btn" style="background: #1E293B; color: #FDE047; border: 1.5px solid #C59B27; padding: 0.95rem; font-weight: 800; justify-content: center; font-size: 0.95rem; cursor: pointer; border-radius: 10px;">
+                <i class="fa-solid fa-qrcode" style="font-size: 1.25rem;"></i>
+                <span id="btn-opt-qr-text">Projector Dynamic QR Code</span>
+            </button>
+
+            <button type="button" id="btn-opt-offline-manual" class="btn btn-secondary" style="padding: 0.95rem; font-weight: 800; justify-content: center; font-size: 0.95rem; border: 1px solid var(--border-color, #CBD5E1); cursor: pointer; border-radius: 10px;">
+                <i class="fa-solid fa-clipboard-user" style="font-size: 1.25rem;"></i>
+                <span id="btn-opt-manual-text">Manual Attendance Sheet</span>
+            </button>
+
+            <button type="button" id="btn-cancel-offline-choice" class="btn" style="background: none; border: none; color: #94A3B8; font-weight: 700; font-size: 0.85rem; margin-top: 4px; cursor: pointer;">
+                Cancel / تراجع
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- 2. شاشة البروجيكتور الأوفلاين الفخمة (طِبق الأصل من شاشة الحضور الأونلاين الملكية) -->
+<div id="offline-projector-modal" class="fullscreen-modal d-none" style="position: fixed; inset: 0; background: #060D1A; z-index: 99999; display: flex; flex-direction: column; padding: 2rem; color: #FFFFFF;">
+    <!-- الشريط العلوي لشاشة المحاضرة -->
+    <div class="qr-screen-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding-bottom: 1.25rem;">
+        <div class="qr-brand-meta" style="display: flex; align-items: center; gap: 1.25rem;">
+            <img src="logo.jpg" alt="MUC Logo" class="qr-brand-logo" style="height: 60px; background: #FFFFFF; padding: 6px; border-radius: 8px;">
+            <div>
+                <h2 id="off-projector-course-name" style="font-size: 1.5rem; font-weight: 800; color: #FFFFFF; margin: 0;">--</h2>
+                <p id="off-projector-meta-info" style="font-size: 0.92rem; color: #94A3B8; margin: 4px 0 0;">--</p>
+            </div>
+        </div>
+
+        <div class="qr-header-actions" style="display: flex; align-items: center; gap: 1rem;">
+            <span class="badge" style="background: #C59B27; color: #000; font-weight: 800; font-size: 12px; padding: 6px 14px; border-radius: 50px;">
+                ⚡ <span id="off-badge-label">Offline Time-Synced Session</span>
+            </span>
+
+<button type="button" id="btn-pause-offline-qr" class="btn" style="background: #F59E0B; color: #000; font-weight: 800; border-radius: 8px; padding: 0.75rem 1.2rem; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-pause"></i> <span id="btn-pause-offline-text">Pause Session</span>
+            </button>
+            <button type="button" id="btn-off-fullscreen" class="btn-control" title="Fullscreen" style="background: rgba(255, 255, 255, 0.1); border: none; color: #FFFFFF; padding: 0.75rem 1rem; border-radius: 8px; cursor: pointer; font-size: 1.1rem;">
+                <i class="fa-solid fa-expand"></i>
+            </button>
+            <button type="button" id="btn-end-offline-qr" class="btn btn-danger" style="background: #DC2626; color: #fff; font-weight: 800; border-radius: 8px; padding: 0.75rem 1.5rem; border: none; cursor: pointer;">
+                <i class="fa-solid fa-stop"></i> <span id="btn-end-offline-text">End Attendance Session</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- قلب شاشة البروجيكتور: مقسم للرمز + البث التوضيحي -->
+    <div class="qr-screen-body" style="flex: 1; display: grid; grid-template-columns: 1.15fr 1fr; gap: 2rem; padding-top: 2rem; overflow: hidden;">
+        <!-- قسم الـ QR والعداد -->
+        <div class="qr-display-box" style="display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.03); border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.08); padding: 2.5rem;">
+            <div class="qr-code-wrapper" id="off-qr-target" style="background: #FFFFFF; padding: 1.5rem; border-radius: 16px; box-shadow: 0 0 45px rgba(255, 255, 255, 0.18);">
+                <!-- هنا يُرسم الـ QR -->
+            </div>
+
+            <div class="qr-countdown-container" style="width: 100%; max-width: 380px; margin-top: 1.8rem;">
+                <div class="countdown-bar-wrapper" style="height: 8px; background: rgba(255, 255, 255, 0.1); border-radius: 999px; overflow: hidden; margin-bottom: 0.75rem;">
+                    <div id="off-countdown-progress" style="height: 100%; width: 100%; background: #C59B27; transition: width 1s linear;"></div>
+                </div>
+                <div class="countdown-text-row" style="display: flex; justify-content: space-between; font-size: 0.95rem;">
+                    <span><i class="fa-solid fa-arrows-rotate fa-spin"></i> <span id="off-refresh-label">Code refreshes in:</span></span>
+<strong id="off-countdown-seconds" style="color: #FDE047;">15s</strong>
+                </div>
+            </div>
+
+<div class="qr-instructions" style="margin-top: 1.2rem; font-size: 0.95rem; color: #94A3B8; text-align: center;">
+                <p><i class="fa-solid fa-camera"></i> <span id="off-scan-instr">Point your phone camera at the code to register attendance</span></p>
+                <p style="font-size: 11px; color: #E5C158; margin-top: 4px; font-weight: 700;">⚡ Stored offline in phones & synced when online</p>
+            </div>
+
+            <!-- زر تكبير الـ QR العملاق للأوفلاين (مطابق للأونلاين) -->
+            <button type="button" id="btn-open-giant-qr-offline" class="btn" style="width: 100%; max-width: 340px; margin-top: 1.2rem; background: #C59B27; color: #000; font-weight: 800; font-size: 13px; border-radius: 8px; border: none; padding: 10px 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 15px rgba(197, 155, 39, 0.35);">
+                <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+                <span>Enlarge QR (Full Scale for Far Students)</span>
+            </button>
+        </div>
+
+        <!-- قسم التوضيح والتعليمات الأكاديمية -->
+        <div class="qr-live-feed-box" style="background: rgba(255, 255, 255, 0.03); border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; padding: 1.8rem;">
+            <div style="border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding-bottom: 1rem; margin-bottom: 1.5rem;">
+                <h4 style="font-size: 1.15rem; color: #FDE047; margin-bottom: 4px;">
+                    <i class="fa-solid fa-shield-halved"></i> <span id="off-mode-info-title">Ground Floor Offline Protocol</span>
+                </h4>
+                <p style="font-size: 0.85rem; color: #94A3B8;" id="off-mode-info-sub">Time-synchronized encryption (No Internet required in hall)</p>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 1rem; flex: 1;">
+                <div style="background: rgba(255, 255, 255, 0.04); border-radius: 10px; padding: 1rem; border-inline-start: 4px solid #C59B27;">
+                    <strong style="color: #fff; font-size: 0.92rem; display: block; margin-bottom: 4px;">1. Dynamic Rotating Token</strong>
+<p style="font-size: 0.83rem; color: #94A3B8;">The QR code regenerates every 15 seconds. Screenshots sent to absent students will immediately expire.</p>
+                </div>
+                <div style="background: rgba(255, 255, 255, 0.04); border-radius: 10px; padding: 1rem; border-inline-start: 4px solid #16A34A;">
+                    <strong style="color: #fff; font-size: 0.92rem; display: block; margin-bottom: 4px;">2. Offline Phone Storage</strong>
+                    <p style="font-size: 0.83rem; color: #94A3B8;">Attendance receipts are stamped into students' phone storage locally with zero data network required.</p>
+                </div>
+<div style="background: rgba(255, 255, 255, 0.04); border-radius: 10px; padding: 1rem; border-inline-start: 4px solid #2563EB;">
+                    <strong style="color: #fff; font-size: 0.92rem; display: block; margin-bottom: 4px;">3. Cloud Auto-Sync</strong>
+                    <p style="font-size: 0.83rem; color: #94A3B8;">Once students step outside the hall and catch signal, all records sync seamlessly to this course sheet.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- سطر الاعتماد الرسمي لشاشة الأوفلاين -->
+    <div class="credit-on-dark" style="margin-top: 1rem;">
+        <i class="fa-solid fa-code"></i>
+        <span id="off-projector-credit-text">تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الهندسة جامعة مايو بالقاهرة</span>
+        <i class="fa-solid fa-code"></i>
+    </div>
+</div>
+
+
+    <!-- نافذة تحديد رقم المحاضرة الأكاديمية قبل البدء -->
+<div id="modal-select-lecture-number" class="modal-backdrop d-none" style="z-index: 10000; align-items: center; justify-content: center;">
+    <div class="modal-card" style="max-width: 420px; text-align: center; padding: 1.8rem; border-radius: 16px; border: 2px solid var(--muc-primary); background: var(--bg-surface, #fff);">
+        <div style="width: 54px; height: 54px; border-radius: 50%; background: #DCFCE7; color: #16A34A; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; margin: 0 auto 1rem;">
+            <i class="fa-solid fa-chalkboard-user"></i>
+        </div>
+        <h3 id="sel-lec-modal-title" style="font-size: 1.2rem; font-weight: 800; margin-bottom: 0.4rem; color: var(--text-main);">تحديد رقم المحاضرة</h3>
+        <p id="sel-lec-modal-sub" style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.25rem;">اختر رقم المحاضرة المراد تسجيل حضورها اليوم:</p>
+
+        <div style="margin-bottom: 1.25rem; text-align: start;">
+            <label style="font-size: 11.5px; font-weight: 700; display: block; margin-bottom: 4px;">رقم المحاضرة الأكاديمي:</label>
+            <select id="select-chosen-lecture-no" class="form-control" style="font-size: 1.05rem; font-weight: 800; height: 44px; color: var(--muc-primary); border: 2px solid var(--muc-accent); cursor: pointer;">
+                <!-- تُملأ ديناميكياً مع تعطيل المحاضرات المنعقدة مسبقاً -->
+            </select>
+            <small id="sel-lec-hint" style="display: block; font-size: 11px; color: var(--text-muted); margin-top: 5px;">
+                💡 المحاضرات المنعقدة مسبقاً تظهر غير قابلة للاختيار لمنع التكرار.
+            </small>
+        </div>
+
+        <div style="display: flex; gap: 8px;">
+            <button type="button" id="btn-cancel-select-lec" class="btn btn-secondary" style="flex: 1; font-weight: 700;">إلغاء</button>
+            <button type="button" id="btn-confirm-start-lec" class="btn btn-primary" style="flex: 1.5; font-weight: 800;">
+                <i class="fa-solid fa-play"></i> بدء التسجيل الآن
+            </button>
+        </div>
+    </div>
+</div>
+    <!-- نافذة معاينة واستيراد كشف الحضور المتعدد من Excel -->
+    <div id="modal-import-attendance-excel" class="modal-backdrop d-none" style="z-index: 100000; align-items: center; justify-content: center;">
+        <div class="modal-card" style="max-width: 680px; width: 95%; max-height: 90vh; display: flex; flex-direction: column; border-radius: 16px; border: 2px solid #15803D; background: var(--bg-surface, #fff); box-shadow: 0 25px 50px rgba(0,0,0,0.35);">
+            <div class="modal-header" style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color);">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <div style="width:40px; height:40px; border-radius:50%; background:#DCFCE7; color:#15803D; display:flex; align-items:center; justify-content:center; font-size:1.25rem;">
+                        <i class="fa-solid fa-file-import"></i>
+                    </div>
+                    <div>
+                        <h3 id="imp-excel-modal-title" style="margin:0; font-size:1.15rem; font-weight:800; color:var(--text-main);">معاينة استيراد الحضور من Excel</h3>
+                        <span id="imp-excel-file-name" style="font-size:0.8rem; color:var(--text-muted); font-family:monospace;">--</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-icon-subtle modal-close" id="btn-close-imp-excel-top"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="modal-body" style="padding: 1.1rem 1.25rem; overflow-y: auto; flex: 1;">
+                <!-- كروت الملخص السريع -->
+                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:1rem;">
+                    <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:10px; padding:10px; text-align:center;">
+                        <span id="imp-lbl-matched" style="font-size:11px; color:#166534; font-weight:700; display:block;">طلاب المقرر المطابقون</span>
+                        <strong id="imp-stat-matched" style="font-size:1.35rem; color:#15803D;">0</strong>
+                    </div>
+                    <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:10px; padding:10px; text-align:center;">
+                        <span id="imp-lbl-lectures" style="font-size:11px; color:#1E40AF; font-weight:700; display:block;">المحاضرات المكتشفة</span>
+                        <strong id="imp-stat-lectures" style="font-size:1.35rem; color:#1D4ED8;">0</strong>
+                    </div>
+                    <div style="background:#FEF3C7; border:1px solid #FDE68A; border-radius:10px; padding:10px; text-align:center;">
+                        <span id="imp-lbl-marks" style="font-size:11px; color:#92400E; font-weight:700; display:block;">إجمالي إشارات الحضور</span>
+                        <strong id="imp-stat-marks" style="font-size:1.35rem; color:#B45309;">0</strong>
+                    </div>
+                </div>
+
+                <!-- تنبيه الطلاب غير المقيدين في المقرر (يظهر فقط عند وجودهم) -->
+                <div id="imp-unenrolled-box" class="d-none" style="background:#FFFBEB; border:1.5px solid #F59E0B; border-radius:10px; padding:10px 12px; margin-bottom:1rem;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                        <strong id="imp-unenrolled-title" style="color:#B45309; font-size:12px;">
+                            <i class="fa-solid fa-triangle-exclamation"></i> تم رصد طلاب في ملف الإكسيل غير مقيدين بالمقرر
+                        </strong>
+                        <span id="imp-unenrolled-preview" style="font-size:11px; color:#78350F; font-family:monospace;"></span>
+                    </div>
+                    <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:12px; font-weight:700; color:#0F172A;">
+                        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                            <input type="radio" name="imp-unenrolled-mode" value="enroll" checked>
+                            <span id="imp-opt-enroll-yes">إضافتهم وقيدهم تلقائياً في المقرر ورصد حضورهم</span>
+                        </label>
+                        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                            <input type="radio" name="imp-unenrolled-mode" value="ignore">
+                            <span id="imp-opt-enroll-no">تجاهلهم ورصد طلاب المقرر فقط</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- قائمة المحاضرات المكتشفة وربط كل عمود برقم المحاضرة -->
+                <div style="margin-bottom:1rem;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                        <label id="imp-lbl-map-table" style="font-size:12px; font-weight:800; color:var(--text-main);">
+                            <i class="fa-solid fa-table-columns" style="color:#15803D;"></i> أعمدة المحاضرات المكتشفة في الملف (يمكنك تعديل رقم المحاضرة أو استبعاد عمود):
+                        </label>
+                    </div>
+                    <div id="imp-lectures-mapping-list" style="max-height:195px; overflow-y:auto; border:1px solid var(--border-color); border-radius:8px; padding:8px; background:var(--bg-base); display:grid; grid-template-columns:repeat(auto-fill, minmax(275px, 1fr)); gap:8px;">
+                        <!-- يتم توليد كروت أعمدة المحاضرات ديناميكياً -->
+                    </div>
+                </div>
+
+                <!-- خيارات حسم التعارض مع حضور الـ QR السابق -->
+                <div style="background:var(--bg-table-zebra); border:1px solid var(--border-color); border-radius:10px; padding:10px 12px;">
+                    <label id="imp-lbl-conflict-title" style="font-size:12px; font-weight:800; color:var(--text-main); display:block; margin-bottom:8px;">
+                        <i class="fa-solid fa-shield-halved" style="color:var(--muc-primary);"></i> طريقة التعامل مع الحضور المسجل مسبقاً في السيستم:
+                    </label>
+                    <div style="display:flex; flex-direction:column; gap:8px; font-size:12px;">
+                        <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-weight:700; color:var(--text-main);">
+                            <input type="radio" name="imp-conflict-mode" value="merge" checked style="margin-top:3px;">
+                            <div>
+                                <span id="imp-opt-merge-title" style="color:#15803D;">دمج ذكي (Smart Merge — الخيار الآمن الموصى به)</span>
+                                <small id="imp-opt-merge-sub" style="display:block; color:var(--text-muted); font-weight:500;">اعتماد الحاضرين والأعذار من ملف الإكسيل مع الاحتفاظ بحضور أي طالب سجل بالـ QR مسبقاً.</small>
+                            </div>
+                        </label>
+                        <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-weight:700; color:var(--text-main);">
+                            <input type="radio" name="imp-conflict-mode" value="overwrite" style="margin-top:3px;">
+                            <div>
+                                <span id="imp-opt-overwrite-title" style="color:#DC2626;">استبدال تام (Full Overwrite)</span>
+                                <small id="imp-opt-overwrite-sub" style="display:block; color:var(--text-muted); font-weight:500;">اعتماد ملف الإكسيل كمرجع نهائي وتصفير حضور أي طالب مكتوب غائب في الملف.</small>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-actions" style="padding: 0.85rem 1.25rem; border-top: 1px solid var(--border-color); margin: 0; display: flex; justify-content: flex-end; gap: 8px; background: var(--bg-surface);">
+                <button type="button" id="btn-cancel-imp-excel" class="btn btn-secondary btn-sm" style="font-weight:700;">إلغاء</button>
+                <button type="button" id="btn-confirm-imp-excel" class="btn btn-primary btn-sm" style="background:#15803D; font-weight:800; padding:0.5rem 1.25rem;">
+                    <i class="fa-solid fa-cloud-arrow-up"></i> <span id="btn-confirm-imp-excel-text">اعتماد وتحديث كشف الحضور</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
