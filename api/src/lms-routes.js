@@ -50,7 +50,6 @@ function makeGradeColId(title, fallbackId) {
   return "col_" + (slug || fallbackId);
 }
 
-// مزامنة عمود الكويز تلقائياً داخل شيت الدرجات الأصلي (course_grades)
 async function syncQuizColumnToGradebook(env, courseId, quizTitle, totalMarks, quizId) {
   const existing = await env.DB.prepare("SELECT data FROM docs WHERE col = 'course_grades' AND id = ?").bind(courseId).first();
   const gDoc = existing ? parseJsonSafe(existing.data, {}) : {};
@@ -80,7 +79,6 @@ async function syncQuizColumnToGradebook(env, courseId, quizTitle, totalMarks, q
   return finalColId;
 }
 
-// تسجيل درجة الطالب تلقائياً داخل عمود الكويز في الـ Gradebook
 async function syncStudentScoreToGradebook(env, courseId, quizTitle, totalMarks, quizId, studentId, score) {
   const colId = await syncQuizColumnToGradebook(env, courseId, quizTitle, totalMarks, quizId);
   const existing = await env.DB.prepare("SELECT data FROM docs WHERE col = 'course_grades' AND id = ?").bind(courseId).first();
@@ -96,7 +94,6 @@ async function syncStudentScoreToGradebook(env, courseId, quizTitle, totalMarks,
   ).bind(courseId, JSON.stringify(gDoc), Date.now()).run();
 }
 
-// إنشاء الأقسام الافتراضية لأول مرة فقط لمقرر معين (ويمكن للدكتور تعديلها أو حذفها أو إخفاؤها)
 async function ensureCourseSections(env, courseId) {
   const res = await env.DB.prepare(
     "SELECT * FROM course_sections WHERE course_id = ? ORDER BY sort_order ASC, created_at ASC"
@@ -131,9 +128,126 @@ function decodeBase64Chunk(b64) {
   return bytes;
 }
 
+async function getStorageConfig(env) {
+  const row = await env.DB.prepare("SELECT data FROM docs WHERE col = 'lms_settings' AND id = 'storage'").first();
+  const data = row ? parseJsonSafe(row.data, {}) : {};
+  return {
+    gdriveBridgeUrl: String(data.gdriveBridgeUrl || env.GDRIVE_BRIDGE_URL || "").trim(),
+    hasGeminiKey: Boolean(env.GEMINI_API_KEY)
+  };
+}
+
 export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity) {
   if (!path.startsWith("/api/student/hub/") && !path.startsWith("/api/lms/")) {
     return null;
+  }
+
+  // 0. إعدادات التخزين (Google Drive Bridge) وحالة AI
+  if (path === "/api/lms/settings/storage" && request.method === "GET") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const cfg = await getStorageConfig(env);
+    return jsonRes({ ok: true, ...cfg });
+  }
+
+  if (path === "/api/lms/settings/storage" && request.method === "POST") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const body = await request.json().catch(() => ({}));
+    const url = String(body.gdriveBridgeUrl || "").trim();
+    if (url && !/^https:\/\/script\.google\.com\/macros\/s\//i.test(url)) {
+      return jsonRes({ error: "Please enter a valid Google Apps Script Web App URL (https://script.google.com/macros/s/...)." }, 400);
+    }
+    await env.DB.prepare(
+      "INSERT INTO docs (col, id, data, updated_at) VALUES ('lms_settings', 'storage', ?, ?) ON CONFLICT(col, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at"
+    ).bind(JSON.stringify({ gdriveBridgeUrl: url, updatedBy: caller.email || caller.uid }), Date.now()).run();
+    return jsonRes({ ok: true, gdriveBridgeUrl: url });
+  }
+
+  // 0.5 استخراج كويز كامل تلقائياً من صورة (AI Vision — Gemini 2.5 Flash)
+  if (path === "/api/lms/quizzes/extract-image" && request.method === "POST") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const body = await request.json().catch(() => ({}));
+    const imageBase64 = String(body.imageBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+    const mimeType = String(body.mimeType || "image/jpeg").trim();
+    const autoSolve = body.autoSolve !== false;
+    if (!imageBase64) return jsonRes({ error: "Please upload or paste an image first." }, 400);
+
+    const apiKey = String(body.tempApiKey || env.GEMINI_API_KEY || "").trim();
+    if (!apiKey) {
+      return jsonRes({
+        error: "AI Vision key is not configured yet on the server. Paste a free Google AI Studio key below or configure GEMINI_API_KEY on Cloudflare Worker.",
+        needsApiKey: true
+      }, 422);
+    }
+
+    const promptText = [
+      "You are an expert university exam digitizer for a Faculty of Computers & Artificial Intelligence.",
+      "Extract EVERY quiz/exam question visible in this image (support English, Arabic, math formulas, and code snippets accurately).",
+      "For each question:",
+      "- type: 'tf' if True/False (options must be ['True', 'False'] or ['صح', 'خطأ'] matching the image language), otherwise 'mcq'.",
+      "- options: array of clean option strings without leading letters like 'A)' or '1.'.",
+      autoSolve
+        ? "- correctIndex: 0-based index of the correct option. If an answer is already circled/highlighted/checked/marked in the image, use that; otherwise SOLVE the question accurately and set correctIndex to the right answer."
+        : "- correctIndex: 0-based index of the marked/highlighted answer in the image (default 0 if unmarked).",
+      "- marks: numeric points if shown on the image, otherwise 1.",
+      "Return ONLY valid JSON matching this exact structure (no markdown fences):",
+      '{"quizTitle":"Suggested Quiz Title","questions":[{"text":"...","type":"mcq","options":["...","...","...","..."],"correctIndex":0,"marks":1}]}'
+    ].join("\n");
+
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const gRes = await fetch(geminiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: promptText },
+            { inline_data: { mime_type: mimeType, data: imageBase64 } }
+          ]
+        }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json"
+        }
+      })
+    });
+
+    const gData = await gRes.json().catch(() => ({}));
+    if (!gRes.ok) {
+      const msg = gData?.error?.message || "AI Vision request failed";
+      return jsonRes({ error: `AI Vision Error: ${msg}` }, 502);
+    }
+
+    const rawText = gData?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    const parsed = parseJsonSafe(cleaned, null);
+    if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+      return jsonRes({ error: "Could not detect any readable questions in this image. Try a clearer crop." }, 422);
+    }
+
+    const questions = parsed.questions.map((q, idx) => {
+      const isTf = q.type === "tf" || (Array.isArray(q.options) && q.options.length === 2 && /true|false|صح|خطأ/i.test(q.options.join(" ")));
+      const opts = isTf
+        ? (Array.isArray(q.options) && q.options.length === 2 ? q.options.map(String) : ["True", "False"])
+        : (Array.isArray(q.options) && q.options.length >= 2 ? q.options.map(String) : ["Option 1", "Option 2", "Option 3", "Option 4"]);
+      const cIdx = Math.max(0, Math.min(opts.length - 1, Number(q.correctIndex) || 0));
+      return {
+        id: `ai_q_${Date.now()}_${idx}`,
+        type: isTf ? "tf" : "mcq",
+        text: String(q.text || "").trim(),
+        options: opts,
+        correctIndex: cIdx,
+        marks: Math.max(0.5, Number(q.marks) || 1)
+      };
+    }).filter((q) => q.text);
+
+    return jsonRes({
+      ok: true,
+      quizTitle: String(parsed.quizTitle || "").trim(),
+      questions
+    });
   }
 
   // A. تنزيل / عرض ملف مرفوع مباشرة من D1
@@ -152,9 +266,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
         try {
           for (const r of rows) controller.enqueue(decodeBase64Chunk(r.data_b64));
           controller.close();
-        } catch (err) {
-          controller.error(err);
-        }
+        } catch (err) { controller.error(err); }
       }
     });
 
@@ -171,14 +283,14 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     });
   }
 
-  // B. رفع ملف مباشر من جهاز الدكتور (Init + Chunks)
+  // B. رفع ملف مباشر من جهاز الدكتور (حتى 50 MB في D1 أو عبر Google Drive Bridge)
   if (path === "/api/lms/files/init" && request.method === "POST") {
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const body = await request.json().catch(() => ({}));
     const sizeBytes = Number(body.sizeBytes) || 0;
-    if (sizeBytes > 16 * 1024 * 1024) {
-      return jsonRes({ error: "Maximum file size is 15 MB per file." }, 413);
+    if (sizeBytes > 52 * 1024 * 1024) {
+      return jsonRes({ error: "Direct upload limit is 50 MB. For larger files (50MB+), use External Link / Google Drive." }, 413);
     }
     const id = makeId("file");
     await env.DB.prepare(
@@ -210,7 +322,33 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     return jsonRes({ ok: true });
   }
 
-  // C. إدارة الأقسام الرئيسية للمقرر (Sections)
+  // B2. رفع مباشر إلى Google Drive (عن طريق Apps Script Bridge)
+  if (path === "/api/lms/files/gdrive-upload" && request.method === "POST") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const cfg = await getStorageConfig(env);
+    if (!cfg.gdriveBridgeUrl) return jsonRes({ error: "Google Drive Bridge is not configured yet." }, 400);
+
+    const body = await request.json().catch(() => ({}));
+    const gRes = await fetch(cfg.gdriveBridgeUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: body.fileName || "file.pdf",
+        mimeType: body.mimeType || "application/octet-stream",
+        courseId: body.courseId || "CSAI",
+        dataB64: body.dataB64 || ""
+      })
+    });
+    const text = await gRes.text();
+    const parsed = parseJsonSafe(text, null);
+    if (!parsed || !parsed.ok || !parsed.url) {
+      return jsonRes({ error: parsed?.error || "Google Drive Bridge upload failed. Verify Web App permissions (Anyone)." }, 502);
+    }
+    return jsonRes({ ok: true, url: parsed.url });
+  }
+
+  // C. إدارة الأقسام الرئيسية للمقرر (Sections) — يدعم POST و PATCH معاً لتجنب أي CORS
   if (path.startsWith("/api/lms/sections/") && request.method === "GET") {
     const courseId = decodeURIComponent(path.slice("/api/lms/sections/".length)).trim();
     const sections = await ensureCourseSections(env, courseId);
@@ -238,10 +376,11 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     return jsonRes({ ok: true, id });
   }
 
-  if (path.match(/^\/api\/lms\/sections\/[^/]+$/) && request.method === "PATCH") {
+  const secUpdateMatch = path.match(/^\/api\/lms\/sections\/([^/]+)(?:\/update)?$/);
+  if (secUpdateMatch && (request.method === "PATCH" || (request.method === "POST" && path.endsWith("/update")))) {
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
-    const secId = decodeURIComponent(path.split("/")[4]);
+    const secId = decodeURIComponent(secUpdateMatch[1]);
     const body = await request.json().catch(() => ({}));
     const row = await env.DB.prepare("SELECT * FROM course_sections WHERE id = ?").bind(secId).first();
     if (!row) return jsonRes({ error: "Section not found" }, 404);
@@ -253,6 +392,19 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     await env.DB.prepare(
       "UPDATE course_sections SET title = ?, is_visible = ?, sort_order = ? WHERE id = ?"
     ).bind(newTitle, newVis, newOrder, secId).run();
+    return jsonRes({ ok: true, isVisible: Boolean(newVis), title: newTitle });
+  }
+
+  if (path === "/api/lms/sections/reorder" && request.method === "POST") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const body = await request.json().catch(() => ({}));
+    const ids = Array.isArray(body.orderedIds) ? body.orderedIds : [];
+    if (ids.length) {
+      await env.DB.batch(
+        ids.map((id, i) => env.DB.prepare("UPDATE course_sections SET sort_order = ? WHERE id = ?").bind(i + 1, String(id)))
+      );
+    }
     return jsonRes({ ok: true });
   }
 
@@ -313,7 +465,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     });
   }
 
-  // E. بوابة الطالب المجمّعة (Course Hub) — تقرأ الأقسام الديناميكية والـ Gradebook الحقيقي
+  // E. بوابة الطالب المجمّعة (Course Hub)
   if (path.startsWith("/api/student/hub/") && request.method === "GET") {
     const studentId = decodeURIComponent(path.slice("/api/student/hub/".length)).trim();
     if (!studentId) return jsonRes({ error: "Student ID is required" }, 400);
@@ -410,7 +562,6 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
       const totalSessions = history.length;
       const percentage = totalSessions > 0 ? Math.round((attendedCount / totalSessions) * 100) : 100;
 
-      // الأقسام الرئيسية الظاهرة لهذا المقرر
       let cSections = allSections.filter((s) => String(s.course_id) === cid);
       if (cSections.length === 0) {
         cSections = [
@@ -491,7 +642,6 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
           };
         });
 
-      // قراءة الدرجات من الـ Gradebook الحقيقي (columns + scores)
       const gradeItems = [];
       const gDoc = gradesByCourse.get(cid);
       if (gDoc && Array.isArray(gDoc.columns)) {
@@ -612,7 +762,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     return jsonRes({ ok: true });
   }
 
-  // G. إدارة الكويزات + ربط تلقائي بعمود Gradebook
+  // G. إدارة الكويزات + ربط تلقائي بالـ Gradebook
   if (path.startsWith("/api/lms/quizzes/manage/") && request.method === "GET") {
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
@@ -736,7 +886,6 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
       Date.now()
     ).run();
 
-    // إنشاء عمود الكويز تلقائياً في شيت الدرجات (Gradebook)
     const gradeColId = await syncQuizColumnToGradebook(env, courseId, title, totalMarks, id);
     await trackStaffActivity(env, caller, "QUIZ_SAVE", "quizzes", `Saved quiz (${title}) + Gradebook col (${gradeColId})`, { writes: 2 }, request);
     return jsonRes({ ok: true, id, totalMarks, gradeColId });
@@ -892,7 +1041,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     });
   }
 
-  // I. تسليم وتصحيح الكويز + تسميع تلقائي فوري في شيت الـ Gradebook
+  // I. تسليم وتصحيح الكويز + تسميع فوري في الـ Gradebook
   if (path.match(/^\/api\/lms\/quizzes\/[^/]+\/submit$/) && request.method === "POST") {
     const quizId = decodeURIComponent(path.split("/")[4]);
     const body = await request.json().catch(() => ({}));
@@ -966,7 +1115,6 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
       nowMs
     ).run();
 
-    // تسميع الدرجة فوراً في شيت الـ Gradebook الأصلي
     await syncStudentScoreToGradebook(env, quiz.course_id, quiz.title, finalTotal, quizId, studentId, score);
 
     const showScore = Boolean(settings.showScoreImmediately || settings.resultsReleased);
