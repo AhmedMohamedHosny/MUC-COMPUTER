@@ -158,6 +158,50 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     return jsonRes({ ok: true, unlockedStudentId: sid });
   }
 
+
+  // إدارة ملاحظات وإشعارات الدكتور للمقرر
+  if (path.startsWith("/api/lms/announcements/") && request.method === "GET") {
+    const courseId = decodeURIComponent(path.slice("/api/lms/announcements/".length)).trim();
+    const res = await env.DB.prepare(
+      "SELECT * FROM course_announcements WHERE course_id = ? ORDER BY created_at DESC"
+    ).bind(courseId).all();
+    return jsonRes({ ok: true, announcements: res.results || [] });
+  }
+
+  if (path === "/api/lms/announcements" && request.method === "POST") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const body = await request.json().catch(() => ({}));
+    const courseId = String(body.courseId || "").trim();
+    const title = String(body.title || "").trim();
+    const msgBody = String(body.body || "").trim();
+    const priority = ["normal", "important", "urgent"].includes(body.priority) ? body.priority : "normal";
+    if (!courseId || !title || !msgBody) {
+      return jsonRes({ error: "Course, title, and message body are required" }, 400);
+    }
+
+    let docName = String(body.doctorName || "").trim();
+    if (!docName) {
+      const cRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'courses' AND id = ?").bind(courseId).first();
+      if (cRow) docName = parseJsonSafe(cRow.data, {}).doctorName || "";
+    }
+    const id = makeId("ann");
+    await env.DB.prepare(
+      "INSERT INTO course_announcements (id, course_id, doctor_id, doctor_name, title, body, priority, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, courseId, String(caller.uid || caller.email), docName || caller.email || "Faculty", title, msgBody, priority, Date.now()).run();
+
+    await trackStaffActivity(env, caller, "ANNOUNCEMENT_ADD", "course_announcements", `Sent note (${title}) to ${courseId}`, { writes: 1 }, request);
+    return jsonRes({ ok: true, id });
+  }
+
+  if (path.match(/^\/api\/lms\/announcements\/[^/]+$/) && request.method === "DELETE") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const id = decodeURIComponent(path.split("/")[4]).trim();
+    await env.DB.prepare("DELETE FROM course_announcements WHERE id = ?").bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
   // 0. إعدادات التخزين (Google Drive Bridge) وحالة AI
   if (path === "/api/lms/settings/storage" && request.method === "GET") {
     const caller = await getAuthUser(request, env);
@@ -496,6 +540,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
       materialsRes,
       quizzesRes,
       subsRes,
+      annsRes,
     ] = await Promise.all([
       env.DB.prepare("SELECT id, data FROM docs WHERE col = 'students' AND id = ?").bind(studentId).first(),
       env.DB.prepare("SELECT id, data FROM docs WHERE col = 'courses'").all(),
@@ -506,6 +551,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
       env.DB.prepare("SELECT * FROM course_materials ORDER BY lecture_number ASC, created_at DESC").all(),
       env.DB.prepare("SELECT * FROM quizzes WHERE is_published = 1 ORDER BY created_at DESC").all(),
       env.DB.prepare("SELECT * FROM quiz_submissions WHERE student_id = ?").bind(studentId).all(),
+      env.DB.prepare("SELECT * FROM course_announcements ORDER BY created_at DESC").all().catch(() => ({ results: [] })),
     ]);
 
     if (!studentRow) {
@@ -572,6 +618,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const allSections = sectionsRes.results || [];
     const allMaterials = materialsRes.results || [];
     const allQuizzes = quizzesRes.results || [];
+    const allAnnouncements = (annsRes && annsRes.results) || [];
     const subByQuiz = new Map((subsRes.results || []).map((s) => [s.quiz_id, s]));
     const nowMs = Date.now();
     const origin = new URL(request.url).origin;
@@ -728,6 +775,14 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
           activeSession,
           history,
         },
+        announcements: allAnnouncements.filter((a) => String(a.course_id) === cid).map((a) => ({
+          id: a.id,
+          title: a.title,
+          body: a.body,
+          priority: a.priority || "normal",
+          doctorName: a.doctor_name || c.doctorName || "",
+          createdAt: a.created_at
+        })),
         materials,
         quizzes,
         grades: { items: gradeItems },

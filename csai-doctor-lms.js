@@ -8,6 +8,7 @@ let activeSubTab = "sections";
 let sectionsCache = [];
 let materialsCache = [];
 let quizzesCache = [];
+let announcementsCache = [];
 let draftQuestions = [];
 let storageCfg = { gdriveBridgeUrl: "", hasGeminiKey: false };
 
@@ -219,14 +220,16 @@ async function loadCourses() {
 
 async function loadCourseContent() {
   if (!selectedCourseId) return;
-  const [sRes, mRes, qRes] = await Promise.all([
+  const [sRes, mRes, qRes, aRes] = await Promise.all([
     fetch(`${API}/api/lms/sections/${encodeURIComponent(selectedCourseId)}`, { headers: authHeaders() }),
     fetch(`${API}/api/lms/materials/${encodeURIComponent(selectedCourseId)}`, { headers: authHeaders() }),
     fetch(`${API}/api/lms/quizzes/manage/${encodeURIComponent(selectedCourseId)}`, { headers: authHeaders() }),
+    fetch(`${API}/api/lms/announcements/${encodeURIComponent(selectedCourseId)}`, { headers: authHeaders() }).catch(() => null),
   ]);
   sectionsCache = (await sRes.json()).sections || [];
   materialsCache = (await mRes.json()).materials || [];
   quizzesCache = (await qRes.json()).quizzes || [];
+  announcementsCache = aRes && aRes.ok ? ((await aRes.json()).announcements || []) : [];
 }
 
 // =========================================================
@@ -761,6 +764,58 @@ function renderView() {
               </div>`).join("")}
           </div>` : ""}
       </div>`;
+
+  } else if (activeSubTab === "announcements") {
+    tabHtml = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:start;">
+        <div style="background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;border-radius:12px;padding:18px;">
+          <h4 style="margin:0 0 6px;color:#0f172a;">📢 Post Note & Notify Course Students</h4>
+          <div style="font-size:12px;color:#475569;margin-bottom:14px;">Appears right above Latest Files on the course page and sends an instant notification to all students enrolled in <b>${esc(course.courseCode)}</b>.</div>
+          <div style="display:grid;gap:11px;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Title *</label>
+              <input id="ann-title" type="text" placeholder="e.g. Lecture 5 Hall Change / Quiz Reminder" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;" />
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Priority</label>
+              <select id="ann-prio" style="width:100%;padding:9px 10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;font-weight:700;">
+                <option value="normal">Normal Note</option>
+                <option value="important">Important</option>
+                <option value="urgent">Urgent Alert</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Note / Notification Message *</label>
+              <textarea id="ann-body" rows="4" placeholder="Write your message or instructions to students..." style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;"></textarea>
+            </div>
+            <button id="ann-send-btn" type="button" style="background:#7f1d1d;color:#fff;border:none;padding:11px;border-radius:9px;font-weight:800;font-size:14px;cursor:pointer;">📢 Publish Note & Send Notification</button>
+          </div>
+        </div>
+
+        <div style="background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:12px;padding:18px;">
+          <h4 style="margin:0 0 12px;color:#0f172a;">📋 Published Notes & Sent Notifications (${announcementsCache.length})</h4>
+          ${announcementsCache.length === 0 ? `<div style="padding:28px;text-align:center;color:#64748b;font-size:13px;">No notes sent for this course yet.</div>` : `
+            <div style="display:grid;gap:10px;">
+              ${announcementsCache.map((a) => {
+                const pBg = a.priority === "urgent" ? "#fee2e2" : a.priority === "important" ? "#fef3c7" : "#f1f5f9";
+                const pCol = a.priority === "urgent" ? "#b91c1c" : a.priority === "important" ? "#b45309" : "#334155";
+                const pLbl = a.priority === "urgent" ? "Urgent" : a.priority === "important" ? "Important" : "Note";
+                return `
+                  <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;background:#f8fafc;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+                      <div>
+                        <span style="background:${pBg};color:${pCol};padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;">${pLbl}</span>
+                        <div style="font-weight:800;font-size:14.5px;color:#0f172a;margin-top:5px;">${esc(a.title)}</div>
+                        <div style="font-size:13px;color:#334155;margin-top:4px;white-space:pre-line;line-height:1.55;">${esc(a.body)}</div>
+                        <div style="font-size:11px;color:#64748b;margin-top:6px;">${fmtTime(a.created_at)}</div>
+                      </div>
+                      <button type="button" class="ann-del-btn" data-id="${esc(a.id)}" data-title="${esc(a.title)}" style="background:#fee2e2;color:#b91c1c;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;">Delete</button>
+                    </div>
+                  </div>`;
+              }).join("")}
+            </div>`}
+        </div>
+      </div>`;
   } else {
     if (!draftQuestions.length) resetDraftQuestions();
     const toggle = (id, label, checked, sub = "") => `
@@ -887,6 +942,7 @@ function renderView() {
       <div style="display:flex;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:16px;flex-wrap:wrap;">
         <button type="button" class="lms-subtab" data-tab="sections" style="padding:8px 16px;border-radius:8px;border:none;font-weight:800;cursor:pointer;background:${activeSubTab === "sections" ? "#7f1d1d" : "#f1f5f9"};color:${activeSubTab === "sections" ? "#fff" : "#0f172a"};">📂 Sections & Uploaded Files</button>
         <button type="button" class="lms-subtab" data-tab="quizzes" style="padding:8px 16px;border-radius:8px;border:none;font-weight:800;cursor:pointer;background:${activeSubTab === "quizzes" ? "#7f1d1d" : "#f1f5f9"};color:${activeSubTab === "quizzes" ? "#fff" : "#0f172a"};">📝 Online Quizzes & AI Scanner (${quizzesCache.length})</button>
+        <button type="button" class="lms-subtab" data-tab="announcements" style="padding:8px 16px;border-radius:8px;border:none;font-weight:800;cursor:pointer;background:${activeSubTab === "announcements" ? "#7f1d1d" : "#f1f5f9"};color:${activeSubTab === "announcements" ? "#fff" : "#0f172a"};">📢 Doctor Notes & Notifications (${announcementsCache.length})</button>
       </div>
 
       ${tabHtml}
@@ -971,6 +1027,50 @@ function renderView() {
       await fetch(`${API}/api/lms/materials/${encodeURIComponent(b.dataset.id)}`, { method: "DELETE", headers: authHeaders() });
       await loadCourseContent(); renderView();
       notify("🗑️ File deleted.");
+    });
+
+  } else if (activeSubTab === "announcements") {
+    const sendBtn = document.getElementById("ann-send-btn");
+    if (sendBtn) {
+      sendBtn.onclick = async () => {
+        const title = document.getElementById("ann-title").value.trim();
+        const bodyTxt = document.getElementById("ann-body").value.trim();
+        const priority = document.getElementById("ann-prio").value;
+        if (!title || !bodyTxt) return notify("Please enter both a title and a message.", "err");
+        sendBtn.disabled = true;
+        sendBtn.textContent = "⏳ Sending to course students...";
+        try {
+          const res = await fetch(`${API}/api/lms/announcements`, {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ courseId: selectedCourseId, doctorName: course.doctorName, title, body: bodyTxt, priority })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to post note");
+          await loadCourseContent();
+          renderView();
+          notify("📢 Note published & notification sent to all students in " + course.courseCode);
+        } catch (e) {
+          notify("❌ " + e.message, "err");
+          sendBtn.disabled = false;
+          sendBtn.textContent = "📢 Publish Note & Send Notification";
+        }
+      };
+    }
+    container.querySelectorAll(".ann-del-btn").forEach((b) => {
+      b.onclick = async () => {
+        const ok = await uiConfirm({
+          title: "🗑️ Delete Note",
+          message: `Remove "${b.dataset.title}" from the course page?`,
+          confirmText: "Delete",
+          danger: true
+        });
+        if (!ok) return;
+        await fetch(`${API}/api/lms/announcements/${encodeURIComponent(b.dataset.id)}`, { method: "DELETE", headers: authHeaders() });
+        await loadCourseContent();
+        renderView();
+        notify("🗑️ Note deleted.");
+      };
     });
   } else {
     const renderDraft = () => {
