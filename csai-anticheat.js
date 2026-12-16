@@ -7,7 +7,13 @@ const SHAPE_SVGS = {
   triangle: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><polygon points="32,6 60,56 4,56" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
   circle: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><circle cx="32" cy="32" r="25" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
   star: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><polygon points="32,4 40,22 60,24 45,37 49,57 32,47 15,57 19,37 4,24 24,22" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
-  square: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><rect x="10" y="10" width="44" height="44" rx="8" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`
+  square: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><rect x="10" y="10" width="44" height="44" rx="8" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  diamond: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><polygon points="32,4 60,32 32,60 4,32" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  heart: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><path d="M32 56S8 41 8 22a13 13 0 0 1 24-7 13 13 0 0 1 24 7c0 19-24 34-24 34z" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  hexagon: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  moon: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><path d="M44 48A22 22 0 1 1 32 8a17 17 0 0 0 18 32 22 22 0 0 1-6 8z" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  pentagon: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><polygon points="32,5 59,24 49,56 15,56 5,24" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`,
+  shield: (c) => `<svg viewBox="0 0 64 64" width="44" height="44"><path d="M32 5L54 14v17c0 15-10 24-22 28C20 55 10 46 10 31V14z" fill="${c}" stroke="#fff" stroke-width="3"/></svg>`
 };
 
 let activeSessionId = null;

@@ -14,6 +14,12 @@ const PULSES = [
   { id: "blue_circle", color: "#2563EB", shape: "circle", labelAr: "دائرة زرقاء", labelEn: "Blue Circle" },
   { id: "yellow_star", color: "#EAB308", shape: "star", labelAr: "نجمة صفراء", labelEn: "Yellow Star" },
   { id: "red_square", color: "#DC2626", shape: "square", labelAr: "مربع أحمر", labelEn: "Red Square" },
+  { id: "purple_diamond", color: "#9333EA", shape: "diamond", labelAr: "معين بنفسجي", labelEn: "Purple Diamond" },
+  { id: "pink_heart", color: "#EC4899", shape: "heart", labelAr: "قلب وردي", labelEn: "Pink Heart" },
+  { id: "cyan_hexagon", color: "#06B6D4", shape: "hexagon", labelAr: "سداسي سماوي", labelEn: "Cyan Hexagon" },
+  { id: "orange_moon", color: "#F97316", shape: "moon", labelAr: "هلال برتقالي", labelEn: "Orange Crescent" },
+  { id: "teal_pentagon", color: "#0D9488", shape: "pentagon", labelAr: "خماسي فيروزي", labelEn: "Teal Pentagon" },
+  { id: "slate_shield", color: "#64748B", shape: "shield", labelAr: "درع رمادي", labelEn: "Gray Shield" }
 ];
 
 const enc = new TextEncoder();
@@ -227,6 +233,82 @@ async function computePulseForSlot(secret, slot) {
   const bytes = await hmacSha256(secret, `pulse:${slot}`);
   return PULSES[bytes[0] % PULSES.length];
 }
+
+const RL_MAX_FAILS = 3;
+const RL_WINDOW_MS = 3 * 60 * 1000;
+const RL_LOCK_MS = 5 * 60 * 1000;
+
+async function checkRateLimit(env, sid, dev, nowMs) {
+  const keys = [];
+  if (sid) keys.push("sid:" + sid);
+  if (dev) keys.push("dev:" + dev);
+  let maxLock = 0;
+  for (const k of keys) {
+    try {
+      const row = await env.DB.prepare("SELECT locked_until FROM checkin_rate_limits WHERE key_id = ?").bind(k).first();
+      if (row && Number(row.locked_until) > maxLock) maxLock = Number(row.locked_until);
+    } catch {}
+  }
+  if (maxLock > nowMs) {
+    return { locked: true, lockedUntilMs: maxLock, retryAfterSec: Math.ceil((maxLock - nowMs) / 1000) };
+  }
+  return { locked: false, lockedUntilMs: 0, retryAfterSec: 0 };
+}
+
+async function recordCheckinFail(env, sid, dev, nowMs) {
+  const keys = [];
+  if (sid) keys.push("sid:" + sid);
+  if (dev) keys.push("dev:" + dev);
+  let worstRemaining = RL_MAX_FAILS;
+  let lockedUntilMs = 0;
+  for (const k of keys) {
+    try {
+      const row = await env.DB.prepare("SELECT fail_count, first_fail_at, locked_until FROM checkin_rate_limits WHERE key_id = ?").bind(k).first();
+      let fails = 1;
+      let firstAt = nowMs;
+      if (row && (nowMs - Number(row.first_fail_at || 0)) <= RL_WINDOW_MS) {
+        fails = Number(row.fail_count || 0) + 1;
+        firstAt = Number(row.first_fail_at || nowMs);
+      }
+      if (fails >= RL_MAX_FAILS) {
+        const lockTo = nowMs + RL_LOCK_MS;
+        await env.DB.prepare("INSERT OR REPLACE INTO checkin_rate_limits (key_id, fail_count, first_fail_at, locked_until) VALUES (?, 0, ?, ?)").bind(k, nowMs, lockTo).run();
+        if (lockTo > lockedUntilMs) lockedUntilMs = lockTo;
+        worstRemaining = 0;
+      } else {
+        await env.DB.prepare("INSERT OR REPLACE INTO checkin_rate_limits (key_id, fail_count, first_fail_at, locked_until) VALUES (?, ?, ?, 0)").bind(k, fails, firstAt).run();
+        const rem = RL_MAX_FAILS - fails;
+        if (rem < worstRemaining) worstRemaining = rem;
+      }
+    } catch {}
+  }
+  return { locked: lockedUntilMs > nowMs, lockedUntilMs, retryAfterSec: lockedUntilMs > nowMs ? Math.ceil((lockedUntilMs - nowMs) / 1000) : 0, remainingAttempts: worstRemaining };
+}
+
+async function clearCheckinFail(env, sid, dev) {
+  const keys = [];
+  if (sid) keys.push("sid:" + sid);
+  if (dev) keys.push("dev:" + dev);
+  for (const k of keys) {
+    try { await env.DB.prepare("DELETE FROM checkin_rate_limits WHERE key_id = ?").bind(k).run(); } catch {}
+  }
+}
+
+async function failCheckinResponse(env, jsonRes, sid, dev, baseMsg) {
+  const r = await recordCheckinFail(env, sid, dev, Date.now());
+  if (r.locked) {
+    return jsonRes({
+      error: "تم إيقاف محاولاتك مؤقتاً لمدة 5 دقائق بسبب تكرار الإدخال الخاطئ. حاول مرة أخرى بعد انتهاء المهلة.",
+      lockedUntilMs: r.lockedUntilMs,
+      retryAfterSec: r.retryAfterSec
+    }, 429);
+  }
+  return jsonRes({
+    error: baseMsg + " (متبقي " + r.remainingAttempts + " محاولة قبل الإيقاف المؤقت 5 دقائق)",
+    remainingAttempts: r.remainingAttempts
+  }, 400);
+}
+
 
 
 async function trackStaffActivity(env, user, action, col = "", details = "", delta = {}, request = null) {
@@ -516,8 +598,88 @@ export default {
       }
 
       // 6. Secure Server-Side Student Check-in (6s PIN + 2.5s Pulse + Geofencing + Fake GPS Detector)
+      
+      // 5.9 Pre-check Geofence & Cooldown Status for Student Attendance Screen
+      if (path === "/api/attendance/geo-status" && request.method === "GET") {
+        const u = new URL(request.url);
+        const sid = String(u.searchParams.get("studentId") || "").trim();
+        const dev = String(u.searchParams.get("deviceId") || "").trim();
+        const sessParam = String(u.searchParams.get("sessionId") || "").trim();
+        const courseParam = String(u.searchParams.get("courseId") || "").trim();
+        const nowMs = Date.now();
+
+        let isExempt = false;
+        let enrolledSet = new Set();
+        if (sid) {
+          const [exRow, stRow] = await Promise.all([
+            env.DB.prepare("SELECT student_id FROM geo_exemptions WHERE student_id = ?").bind(sid).first(),
+            env.DB.prepare("SELECT data FROM docs WHERE col = 'students' AND id = ?").bind(sid).first()
+          ]);
+          const stData = stRow ? JSON.parse(stRow.data || "{}") : {};
+          isExempt = Boolean(exRow || stData.geoExempt === true);
+          for (const arr of [stData.enrolledCourses, stData.courses, stData.courseIds]) {
+            if (Array.isArray(arr)) arr.forEach((x) => enrolledSet.add(String(x).trim()));
+          }
+        }
+
+        let geoEnforced = true;
+        let activeSessionId = "";
+        if (sessParam) {
+          const sr = await env.DB.prepare("SELECT session_id, geo_enforced FROM session_secrets WHERE session_id = ?").bind(sessParam).first();
+          if (sr) {
+            geoEnforced = Number(sr.geo_enforced) === 1;
+            activeSessionId = sr.session_id;
+          }
+        } else {
+          const [secRes, sessRes] = await Promise.all([
+            env.DB.prepare("SELECT session_id, geo_enforced, created_at FROM session_secrets WHERE created_at >= ? ORDER BY created_at DESC").bind(nowMs - 4 * 3600 * 1000).all(),
+            env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_sessions'").all()
+          ]);
+          const openMap = new Map();
+          for (const r of sessRes.results || []) {
+            try {
+              const d = JSON.parse(r.data || "{}");
+              if (!d.finalized && d.status !== "closed" && d.status !== "deleted") openMap.set(r.id, d);
+            } catch {}
+          }
+          for (const sr of secRes.results || []) {
+            const sd = openMap.get(sr.session_id);
+            if (!sd) continue;
+            const cid = String(sd.courseId || "");
+            const cCode = String(sd.courseCode || "");
+            if (courseParam && cid !== courseParam && cCode !== courseParam) continue;
+            if (!courseParam && enrolledSet.size > 0 && !enrolledSet.has(cid) && (!cCode || !enrolledSet.has(cCode))) continue;
+            geoEnforced = Number(sr.geo_enforced) === 1;
+            activeSessionId = sr.session_id;
+            break;
+          }
+        }
+
+        const rl = await checkRateLimit(env, sid, dev, nowMs);
+        return jsonRes({
+          ok: true,
+          geoEnforced,
+          isExempt,
+          activeSessionId,
+          lockedUntilMs: rl.lockedUntilMs,
+          retryAfterSec: rl.retryAfterSec
+        });
+      }
+
       if (path === "/api/attendance/checkin" && request.method === "POST") {
         const body = await request.json();
+        const rlSid = String(body.studentId || "").trim();
+        const rlDev = String(body.deviceId || "").trim();
+        const rlState = await checkRateLimit(env, rlSid, rlDev, Date.now());
+        if (rlState.locked) {
+          const mins = Math.floor(rlState.retryAfterSec / 60);
+          const secs = rlState.retryAfterSec % 60;
+          return jsonRes({
+            error: "تم إيقاف محاولاتك مؤقتاً لمدة " + mins + " دقيقة و " + secs + " ثانية بسبب تكرار الإدخال الخاطئ.",
+            lockedUntilMs: rlState.lockedUntilMs,
+            retryAfterSec: rlState.retryAfterSec
+          }, 429);
+        }
         const {
           sessionId,
           studentId,
@@ -563,7 +725,7 @@ export default {
         }
 
         if (!secRow || !targetSessionId) {
-          return jsonRes({ error: "الكود غير صحيح أو انتهت صلاحيته (يتجدد كل 6 ثواني)." }, 400);
+          return await failCheckinResponse(env, jsonRes, rlSid, rlDev, "الكود غير صحيح أو انتهت صلاحيته (يتجدد كل 10 ثوانٍ).");
         }
 
         // Verify Session is still active

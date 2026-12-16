@@ -3,7 +3,7 @@
  * May University in Cairo (MUC)
  */
 
-const CACHE_NAME = "muc-csai-v1.6";
+const CACHE_NAME = "muc-csai-v1.7";
 
 // جميع ملفات النظام بدون استثناء لضمان تشغيل الأوفلاين 100%  
 const ASSETS_TO_CACHE = [
