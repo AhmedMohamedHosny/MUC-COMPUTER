@@ -670,6 +670,20 @@ export default {
         const body = await request.json();
         const rlSid = String(body.studentId || "").trim();
         const rlDev = String(body.deviceId || "").trim();
+        
+        if (rlSid && rlDev) {
+          const [lockStu, lockDev] = await Promise.all([
+            env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE student_id = ?").bind(rlSid).first(),
+            env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE device_id = ?").bind(rlDev).first()
+          ]);
+          if (lockStu && lockStu.device_id !== rlDev) {
+            return jsonRes({ error: "هذا الرقم الجامعي مقفول على جهاز آخر ولا يمكن تسجيل الحضور منه على هذا الموبايل." }, 403);
+          }
+          if (lockDev && lockDev.student_id !== rlSid) {
+            return jsonRes({ error: "هذا الجهاز مربوط برقم جامعي آخر (" + lockDev.student_id + ") ولا يمكن تسجيل حضور طالب آخر منه." }, 403);
+          }
+        }
+
         const rlState = await checkRateLimit(env, rlSid, rlDev, Date.now());
         if (rlState.locked) {
           const mins = Math.floor(rlState.retryAfterSec / 60);

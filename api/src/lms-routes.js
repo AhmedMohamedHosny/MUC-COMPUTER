@@ -142,6 +142,22 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     return null;
   }
 
+
+  // إدارة فك قفل الأجهزة (للأدمن والدكتور)
+  if (path === "/api/lms/device-locks" && request.method === "GET") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const rows = await env.DB.prepare("SELECT student_id, device_id, device_name, bound_at FROM student_device_locks ORDER BY bound_at DESC").all();
+    return jsonRes({ ok: true, locks: rows.results || [] });
+  }
+  if (path.match(/^\/api\/lms\/device-locks\/[^/]+$/) && request.method === "DELETE") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const sid = decodeURIComponent(path.split("/")[4]).trim();
+    await env.DB.prepare("DELETE FROM student_device_locks WHERE student_id = ?").bind(sid).run();
+    return jsonRes({ ok: true, unlockedStudentId: sid });
+  }
+
   // 0. إعدادات التخزين (Google Drive Bridge) وحالة AI
   if (path === "/api/lms/settings/storage" && request.method === "GET") {
     const caller = await getAuthUser(request, env);
@@ -495,6 +511,35 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     if (!studentRow) {
       return jsonRes({ error: "Student ID not found in the registry. Please contact Student Affairs." }, 404);
     }
+
+    // قفل صارم على السيرفر: رقم جامعي واحد = جهاز واحد فقط، وجهاز واحد = رقم جامعي واحد فقط
+    const reqUrl = new URL(request.url);
+    const reqDeviceId = String(reqUrl.searchParams.get("deviceId") || request.headers.get("x-device-id") || "").trim();
+    if (reqDeviceId) {
+      const [byStudent, byDevice] = await Promise.all([
+        env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE student_id = ?").bind(studentId).first(),
+        env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE device_id = ?").bind(reqDeviceId).first()
+      ]);
+      if (byStudent && byStudent.device_id !== reqDeviceId) {
+        return jsonRes({
+          error: "هذا الرقم الجامعي مربوط ومقفول بالفعل على موبايل آخر. لا يمكن فتح الحساب من جهازين — تواصل مع إدارة الكلية أو الدكتور لفك القفل.",
+          code: "STUDENT_BOUND_OTHER_DEVICE"
+        }, 403);
+      }
+      if (byDevice && byDevice.student_id !== studentId) {
+        return jsonRes({
+          error: "هذا الموبايل مربوط بالفعل برقم جامعي آخر (" + byDevice.student_id + "). لا يمكن تسجيل دخول أكثر من طالب من نفس الجهاز.",
+          code: "DEVICE_BOUND_OTHER_STUDENT"
+        }, 403);
+      }
+      if (!byStudent && !byDevice) {
+        const devName = String(reqUrl.searchParams.get("deviceName") || request.headers.get("User-Agent") || "").slice(0, 120);
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO student_device_locks (student_id, device_id, device_name, bound_at) VALUES (?, ?, ?, ?)"
+        ).bind(studentId, reqDeviceId, devName, Date.now()).run();
+      }
+    }
+
 
     const stData = parseJsonSafe(studentRow.data, {});
     const enrolledSet = new Set([
