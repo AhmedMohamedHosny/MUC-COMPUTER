@@ -1,3 +1,4 @@
+import { handleLmsRoutes } from "./lms-routes.js";
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -851,6 +852,10 @@ export default {
           recentLogs: logsRes.results || [],
         });
       }
+
+      // 6.8 LMS Routes (Student Course Hub + Lecture Materials + Online Quizzes)
+      const lmsResponse = await handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity);
+      if (lmsResponse) return lmsResponse;
 
       // 7. Generic Firestore-Compatible Document Engine (for Seamless Migration)
       if (path === "/api/docs/get" && request.method === "POST") {
