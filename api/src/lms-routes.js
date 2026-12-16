@@ -202,6 +202,44 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     return jsonRes({ ok: true });
   }
 
+
+  // التحقق من اسم الطالب قبل تأكيد الدخول وقفل الجهاز (قراءة فقط بدون ربط الجهاز)
+  if (path.startsWith("/api/lms/student-lookup/") && request.method === "GET") {
+    const sid = decodeURIComponent(path.slice("/api/lms/student-lookup/".length)).trim();
+    if (!sid) return jsonRes({ error: "الرقم الجامعي مطلوب" }, 400);
+
+    const reqUrl = new URL(request.url);
+    const reqDev = String(reqUrl.searchParams.get("deviceId") || "").trim();
+
+    const [stRow, byStu, byDev] = await Promise.all([
+      env.DB.prepare("SELECT id, data FROM docs WHERE col = 'students' AND id = ?").bind(sid).first(),
+      env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE student_id = ?").bind(sid).first().catch(() => null),
+      reqDev ? env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE device_id = ?").bind(reqDev).first().catch(() => null) : Promise.resolve(null)
+    ]);
+
+    if (!stRow) {
+      return jsonRes({ error: "الرقم الجامعي غير مسجل في المنظومة. تأكد من الرقم أو تواصل مع شؤون الطلاب." }, 404);
+    }
+    if (byStu && reqDev && byStu.device_id !== reqDev) {
+      return jsonRes({ error: "هذا الرقم الجامعي مربوط ومقفول بالفعل على موبايل آخر. تواصل مع إدارة الكلية أو الدكتور لفك القفل." }, 403);
+    }
+    if (byDev && byDev.student_id !== sid) {
+      return jsonRes({ error: "هذا الجهاز مربوط بالفعل برقم جامعي آخر (" + byDev.student_id + ")." }, 403);
+    }
+
+    const stData = parseJsonSafe(stRow.data, {});
+    return jsonRes({
+      ok: true,
+      alreadyBoundThisDevice: Boolean(byStu && reqDev && byStu.device_id === reqDev),
+      student: {
+        id: sid,
+        name: stData.name || stData.fullName || sid,
+        department: stData.department || "البرنامج العام — حاسبات وذكاء اصطناعي",
+        academicYear: stData.academicYear || ""
+      }
+    });
+  }
+
   // 0. إعدادات التخزين (Google Drive Bridge) وحالة AI
   if (path === "/api/lms/settings/storage" && request.method === "GET") {
     const caller = await getAuthUser(request, env);
