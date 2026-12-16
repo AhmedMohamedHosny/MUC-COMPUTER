@@ -77,6 +77,36 @@ function ensureAntiCheatUI(target) {
     target.parentNode.insertBefore(geoBar, target);
     document.getElementById("csai-geo-toggle-btn").onclick = () => toggleGeo();
   }
+  let timingBar = document.getElementById("csai-timing-bar");
+  if (!timingBar) {
+    currentPinWindowSec = readDoctorQrIntervalSec();
+    timingBar = document.createElement("div");
+    timingBar.id = "csai-timing-bar";
+    timingBar.style.cssText = "display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:6px auto 10px;font-size:12px;color:#cbd5e1;direction:rtl;";
+    const pinOpts = [10, 15, 20, 25, 30, 45, 60];
+    if (!pinOpts.includes(currentPinWindowSec)) pinOpts.push(currentPinWindowSec);
+    pinOpts.sort((a, b) => a - b);
+    const pulseOpts = [2.5, 4, 5, 8, 10, 15, 20];
+    if (!pulseOpts.includes(currentPulseWindowSec)) pulseOpts.push(currentPulseWindowSec);
+    pulseOpts.sort((a, b) => a - b);
+
+    timingBar.innerHTML = `
+      <label style="display:inline-flex;align-items:center;gap:5px;background:#1e293b;border:1px solid #334155;padding:4px 9px;border-radius:999px;">
+        <span>⏱️ مدة الـ PIN والـ QR:</span>
+        <select id="csai-pin-sec-sel" style="background:#0f172a;color:#f59e0b;border:1px solid #475569;border-radius:6px;padding:2px 6px;font-weight:800;cursor:pointer;">
+          ${pinOpts.map((v) => `<option value="${v}" ${v === currentPinWindowSec ? "selected" : ""}>${v} ثانية</option>`).join("")}
+        </select>
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px;background:#1e293b;border:1px solid #334155;padding:4px 9px;border-radius:999px;">
+        <span>🎨 مدة الشكل واللون:</span>
+        <select id="csai-pulse-sec-sel" style="background:#0f172a;color:#38bdf8;border:1px solid #475569;border-radius:6px;padding:2px 6px;font-weight:800;cursor:pointer;">
+          ${pulseOpts.map((v) => `<option value="${v}" ${v === currentPulseWindowSec ? "selected" : ""}>${v} ثانية</option>`).join("")}
+        </select>
+      </label>`;
+    target.parentNode.insertBefore(timingBar, target);
+    document.getElementById("csai-pin-sec-sel").onchange = (e) => updateTiming(Number(e.target.value), currentPulseWindowSec);
+    document.getElementById("csai-pulse-sec-sel").onchange = (e) => updateTiming(currentPinWindowSec, Number(e.target.value));
+  }
   return { pinBox, pulseBox };
 }
 
@@ -91,6 +121,161 @@ function updateGeoButton() {
     btn.textContent = "⚠️ التحقق من الموقع: متوقف مؤقتاً";
   }
 }
+
+
+let currentPinWindowSec = 15;
+let currentPulseWindowSec = Number(localStorage.getItem("muc_csai_pulse_sec") || "5");
+let timingSyncedForSession = "";
+let lastLiveData = null;
+
+function readDoctorQrIntervalSec() {
+  const inp = document.getElementById("setting-qr-interval");
+  if (inp && Number(inp.value) >= 5) return Number(inp.value);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !/setting|config|pref/i.test(k)) continue;
+      const parsed = JSON.parse(localStorage.getItem(k) || "null");
+      if (parsed && Number(parsed.qrIntervalSec) >= 5) return Number(parsed.qrIntervalSec);
+    }
+  } catch {}
+  return 15;
+}
+
+async function updateTiming(pinSec, pulseSec) {
+  if (!activeSessionId) return;
+  const nextPin = Math.max(5, Math.min(120, Number(pinSec) || currentPinWindowSec));
+  const nextPulse = Math.max(2, Math.min(60, Number(pulseSec) || currentPulseWindowSec));
+  currentPinWindowSec = nextPin;
+  currentPulseWindowSec = nextPulse;
+  localStorage.setItem("muc_csai_pulse_sec", String(nextPulse));
+
+  const qrInp = document.getElementById("setting-qr-interval");
+  if (qrInp && Number(qrInp.value) !== nextPin) {
+    qrInp.value = String(nextPin);
+    qrInp.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  try {
+    await fetch(`${API}/api/session/update-timing`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ sessionId: activeSessionId, pinWindowSec: nextPin, pulseWindowSec: nextPulse })
+    });
+  } catch (e) { console.error("Timing update failed:", e); }
+}
+
+function findVisibleZoomOverlay() {
+  const zoomText = document.getElementById("qr-zoom-level-text");
+  if (!zoomText || zoomText.offsetParent === null) return null;
+  let node = zoomText.parentElement;
+  for (let i = 0; i < 8 && node; i++) {
+    const st = getComputedStyle(node);
+    if (st.position === "fixed" && node.offsetWidth > 300) return node;
+    node = node.parentElement;
+  }
+  return zoomText.closest("[id*='zoom'], [class*='zoom'], [class*='modal']") || zoomText.parentElement?.parentElement || null;
+}
+
+function syncZoomOverlay(data, secLeft, pulseSecLeft, pulseSvg, mainQrTarget) {
+  const modal = findVisibleZoomOverlay();
+  if (!modal || !data) return;
+
+  // 1. تعبئة صندوق LECTURE QUICK PIN بالرقم الحي (بدل الشرط - - - - - -)
+  let pinContainer = modal.querySelector("#csai-zoom-pin-live");
+  if (!pinContainer) {
+    const dashed = Array.from(modal.querySelectorAll("div")).find((d) => {
+      const s = getComputedStyle(d);
+      return s.borderStyle === "dashed" && d.offsetHeight >= 40 && d.offsetHeight <= 180;
+    });
+    if (dashed) {
+      dashed.innerHTML = `<div id="csai-zoom-pin-live" style="text-align:center;width:100%;"></div>`;
+      pinContainer = dashed.querySelector("#csai-zoom-pin-live");
+    }
+  }
+  if (pinContainer) {
+    const spaced = String(data.pin || "").split("").join(" ");
+    pinContainer.innerHTML = `
+      <div style="font-size:clamp(34px,5vw,56px);font-weight:900;letter-spacing:10px;color:#f59e0b;font-family:monospace;line-height:1.15;">${spaced}</div>
+      <div style="font-size:13px;color:#cbd5e1;font-weight:700;margin-top:4px;">يتجدد مع الـ QR خلال ${secLeft} ثانية (كل ${Math.round((data.pinWindowMs || 15000)/1000)}ث)</div>`;
+  }
+
+  // 2. إضافة وتحديث كارت الشكل واللون البصري بحجم كبير داخل شاشة التكبير
+  let zPulse = modal.querySelector("#csai-zoom-pulse-live");
+  if (!zPulse) {
+    const zoomControls = document.getElementById("qr-zoom-level-text")?.parentElement;
+    zPulse = document.createElement("div");
+    zPulse.id = "csai-zoom-pulse-live";
+    zPulse.style.cssText = "display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 24px;border-radius:16px;margin:10px auto 12px;max-width:440px;width:92%;background:rgba(15,23,42,0.92);transition:border-color 0.2s;";
+    if (zoomControls && zoomControls.parentNode) {
+      zoomControls.parentNode.insertBefore(zPulse, zoomControls);
+    } else {
+      modal.appendChild(zPulse);
+    }
+  }
+  if (zPulse && data.pulse) {
+    const bigSvg = String(pulseSvg || "").replace(/width="44"/g, 'width="56"').replace(/height="44"/g, 'height="56"');
+    zPulse.style.border = `2.5px solid ${data.pulse.color}`;
+    zPulse.style.boxShadow = `0 0 22px ${data.pulse.color}55`;
+    zPulse.innerHTML = `
+      <div style="flex-shrink:0;">${bigSvg}</div>
+      <div style="text-align:right;">
+        <div style="font-size:12px;color:#94a3b8;font-weight:700;">الشكل واللون المطلوب الآن (يتجدد خلال ${pulseSecLeft}ث)</div>
+        <div style="font-size:26px;font-weight:900;color:${data.pulse.color};line-height:1.2;">${data.pulse.labelAr}</div>
+        <div style="font-size:13px;color:#e2e8f0;font-weight:700;">${data.pulse.labelEn}</div>
+      </div>`;
+  }
+
+  // 3. مزامنة صورة الـ QR المكبّرة + شريط العد التنازلي أسفل شاشة التكبير
+  const pinKey = String(data.pin || "") + "_" + String(data.pulse?.id || "");
+  const zoomQrBox = Array.from(modal.querySelectorAll("div")).find((d) => {
+    if (d.id === "csai-zoom-pulse-live" || d.id === "csai-zoom-pin-live") return false;
+    return (d.querySelector("canvas") || d.querySelector("img")) && d.offsetWidth >= 220 && d.offsetWidth <= 760 && d.offsetHeight >= 220;
+  });
+  if (zoomQrBox && zoomQrBox.dataset.lastPinKey !== pinKey && mainQrTarget) {
+    const srcImg = mainQrTarget.querySelector("img");
+    const srcCanvas = mainQrTarget.querySelector("canvas");
+    const dstImg = zoomQrBox.querySelector("img");
+    const dstCanvas = zoomQrBox.querySelector("canvas");
+    if (srcImg && srcImg.src && dstImg) {
+      dstImg.src = srcImg.src;
+      zoomQrBox.dataset.lastPinKey = pinKey;
+    } else if (srcCanvas && dstCanvas) {
+      try {
+        const ctx = dstCanvas.getContext("2d");
+        dstCanvas.width = srcCanvas.width;
+        dstCanvas.height = srcCanvas.height;
+        ctx.drawImage(srcCanvas, 0, 0);
+        zoomQrBox.dataset.lastPinKey = pinKey;
+      } catch {}
+    } else if (typeof renderDynamicQR === "function") {
+      try {
+        renderDynamicQR(zoomQrBox, activeSessionId, data.pin, data.pulse?.id || "");
+        zoomQrBox.dataset.lastPinKey = pinKey;
+      } catch {}
+    }
+  }
+
+  // تحديث عدّاد "Code refreshes in: XXs" داخل شاشة التكبير ليتطابق مع الـ PIN
+  const secStr = String(secLeft).padStart(2, "0") + "s";
+  modal.querySelectorAll("*").forEach((el) => {
+    if (el.children.length === 0 && /Code refreshes in:/i.test(el.textContent || "")) {
+      el.textContent = "Code refreshes in: " + secStr;
+    }
+  });
+}
+
+setInterval(() => {
+  if (lastLiveData && activeSessionId) {
+    const mainTarget = document.getElementById("qrcode") || document.getElementById("qr-code-container") || document.querySelector("#qr-dynamic-pin")?.nextElementSibling?.nextElementSibling?.nextElementSibling;
+    const now = Date.now();
+    const pWin = Number(lastLiveData.pinWindowMs) || 15000;
+    const sWin = Number(lastLiveData.pulseWindowMs) || 5000;
+    const secLeft = Math.max(1, Math.ceil((pWin - (now % pWin)) / 1000));
+    const pulseLeft = Math.max(1, Math.ceil((sWin - (now % sWin)) / 1000));
+    const svg = (SHAPE_SVGS[lastLiveData.pulse?.shape] || SHAPE_SVGS.circle)(lastLiveData.pulse?.color || "#fff");
+    syncZoomOverlay(lastLiveData, secLeft, pulseLeft, svg, mainTarget);
+  }
+}, 400);
 
 async function toggleGeo() {
   if (!activeSessionId) return;
@@ -132,7 +317,12 @@ async function pollLiveCode() {
   if (!target || target.offsetParent === null) return;
 
   try {
-    const res = await fetch(`${API}/api/session/live-code/${encodeURIComponent(activeSessionId)}`, {
+    if (timingSyncedForSession !== activeSessionId) {
+        currentPinWindowSec = readDoctorQrIntervalSec();
+        timingSyncedForSession = activeSessionId;
+        updateTiming(currentPinWindowSec, currentPulseWindowSec);
+      }
+      const res = await fetch(`${API}/api/session/live-code/${encodeURIComponent(activeSessionId)}?pinSec=${currentPinWindowSec}&pulseSec=${currentPulseWindowSec}`, {
       headers: authHeaders()
     });
     if (!res.ok) return;
@@ -147,7 +337,21 @@ async function pollLiveCode() {
 
     if (data.pulse && data.pulse.id !== lastPulseId) {
       lastPulseId = data.pulse.id;
+      lastLiveData = data;
+      const pinWinSec = Math.round((Number(data.pinWindowMs) || 15000) / 1000);
+      const pulseWinSec = Number(((Number(data.pulseWindowMs) || 5000) / 1000).toFixed(1));
+      const pulseSecLeft = Math.max(1, Math.ceil((Number(data.pulseExpiresInMs) || 2500) / 1000));
+      const pinSel = document.getElementById("csai-pin-sec-sel");
+      if (pinSel && document.activeElement !== pinSel && pinSel.querySelector(`option[value="${pinWinSec}"]`)) pinSel.value = String(pinWinSec);
+      const pulseSel = document.getElementById("csai-pulse-sec-sel");
+      if (pulseSel && document.activeElement !== pulseSel && pulseSel.querySelector(`option[value="${pulseWinSec}"]`)) pulseSel.value = String(pulseWinSec);
+      const geoMeta = document.querySelector("#csai-geo-bar span:last-child");
+      if (geoMeta) geoMeta.textContent = `⚡ PIN & QR كل ${pinWinSec}ث • نبض بصري كل ${pulseWinSec}ث`;
+      if (window.AppState && typeof secLeft === "number") {
+        window.AppState.qrSecondsRemaining = secLeft;
+      }
       const svg = (SHAPE_SVGS[data.pulse.shape] || SHAPE_SVGS.circle)(data.pulse.color);
+      syncZoomOverlay(data, secLeft, pulseSecLeft, svg, target);
       pulseBox.style.borderColor = data.pulse.color;
       pulseBox.style.boxShadow = `0 0 18px ${data.pulse.color}66`;
       pulseBox.innerHTML = `
@@ -263,7 +467,8 @@ window.CSAI_ANTI_CHEAT = {
   start: startAntiCheat,
   stop: stopAntiCheat,
   toggleGeo,
-  getCurrentPin: () => lastPin
+  getCurrentPin: () => lastPin,
+  updateTiming
 };
 
 if (document.readyState === "loading") {

@@ -1,0 +1,2 @@
+ALTER TABLE session_secrets ADD COLUMN pin_window_ms INTEGER NOT NULL DEFAULT 15000;
+ALTER TABLE session_secrets ADD COLUMN pulse_window_ms INTEGER NOT NULL DEFAULT 5000;

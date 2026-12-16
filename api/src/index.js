@@ -563,42 +563,89 @@ export default {
         return jsonRes({ ok: true, geoEnforced: Boolean(geoEnforced) });
       }
 
+      if (path === "/api/session/update-timing" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "doctor", "ta"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const sessionId = String(body.sessionId || "").trim();
+        if (!sessionId) return jsonRes({ error: "Missing sessionId" }, 400);
+
+        const pinSec = Number(body.pinWindowSec);
+        const pulseSec = Number(body.pulseWindowSec);
+        const row = await env.DB.prepare("SELECT * FROM session_secrets WHERE session_id = ?").bind(sessionId).first();
+
+        const nextPinMs = Number.isFinite(pinSec)
+          ? Math.max(5000, Math.min(120000, Math.round(pinSec * 1000)))
+          : (Number(row?.pin_window_ms) || PIN_WINDOW_MS);
+        const nextPulseMs = Number.isFinite(pulseSec)
+          ? Math.max(2000, Math.min(60000, Math.round(pulseSec * 1000)))
+          : (Number(row?.pulse_window_ms) || PULSE_WINDOW_MS);
+
+        if (row) {
+          await env.DB.prepare("UPDATE session_secrets SET pin_window_ms = ?, pulse_window_ms = ? WHERE session_id = ?")
+            .bind(nextPinMs, nextPulseMs, sessionId).run();
+        } else {
+          const rand = new Uint8Array(16);
+          crypto.getRandomValues(rand);
+          const secret = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
+          await env.DB.prepare(
+            "INSERT INTO session_secrets (session_id, course_id, pin_secret, geo_enforced, pin_window_ms, pulse_window_ms, created_at) VALUES (?, ?, ?, 1, ?, ?, ?)"
+          ).bind(sessionId, "", secret, nextPinMs, nextPulseMs, Date.now()).run();
+        }
+        return jsonRes({ ok: true, sessionId, pinWindowMs: nextPinMs, pulseWindowMs: nextPulseMs });
+      }
+
       if (path.startsWith("/api/session/live-code/") && request.method === "GET") {
         const caller = await getAuthUser(request, env);
-        if (!caller || caller.isAnonymous) return jsonRes({ error: "Unauthorized" }, 401);
+        if (!caller || caller.isAnonymous || !["admin", "doctor", "ta"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const u = new URL(request.url);
         const sessionId = decodeURIComponent(path.replace("/api/session/live-code/", "")).trim();
         let secRow = await env.DB.prepare("SELECT * FROM session_secrets WHERE session_id = ?").bind(sessionId).first();
+
+        const reqPinSec = Number(u.searchParams.get("pinSec"));
+        const reqPulseSec = Number(u.searchParams.get("pulseSec"));
+        const initPinMs = Number.isFinite(reqPinSec) && reqPinSec >= 5 ? Math.min(120000, Math.round(reqPinSec * 1000)) : PIN_WINDOW_MS;
+        const initPulseMs = Number.isFinite(reqPulseSec) && reqPulseSec >= 2 ? Math.min(60000, Math.round(reqPulseSec * 1000)) : PULSE_WINDOW_MS;
+
         if (!secRow) {
-          // Auto-initialize secret if session was created via generic docs/write
-          const sDoc = await env.DB.prepare("SELECT data FROM docs WHERE col = 'attendance_sessions' AND id = ?").bind(sessionId).first();
-          if (!sDoc) return jsonRes({ error: "Session not found" }, 404);
-          const sData = JSON.parse(sDoc.data);
-          const pinSecret = randomHex(24);
-          await env.DB.prepare("INSERT INTO session_secrets (session_id, course_id, pin_secret, geo_enforced, created_at) VALUES (?, ?, ?, 1, ?)")
-            .bind(sessionId, sData.courseId || "", pinSecret, Date.now())
-            .run();
-          secRow = { session_id: sessionId, course_id: sData.courseId || "", pin_secret: pinSecret, geo_enforced: 1 };
+          const rand = new Uint8Array(16);
+          crypto.getRandomValues(rand);
+          const pinSecret = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
+          const sessRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'attendance_sessions' AND id = ?").bind(sessionId).first();
+          const courseId = sessRow ? (JSON.parse(sessRow.data || "{}").courseId || "") : "";
+          const nowInit = Date.now();
+          await env.DB.prepare(
+            "INSERT INTO session_secrets (session_id, course_id, pin_secret, geo_enforced, pin_window_ms, pulse_window_ms, created_at) VALUES (?, ?, ?, 1, ?, ?, ?)"
+          ).bind(sessionId, courseId, pinSecret, initPinMs, initPulseMs, nowInit).run();
+          secRow = { session_id: sessionId, course_id: courseId, pin_secret: pinSecret, geo_enforced: 1, pin_window_ms: initPinMs, pulse_window_ms: initPulseMs, created_at: nowInit };
         }
 
         const nowMs = Date.now();
-        const pinSlot = Math.floor(nowMs / PIN_WINDOW_MS);
-        const pulseSlot = Math.floor(nowMs / PULSE_WINDOW_MS);
-        const pin = await computePinForSlot(secRow.pin_secret, pinSlot);
-        const pulse = await computePulseForSlot(secRow.pin_secret, pulseSlot);
+        const pinWin = Number(secRow.pin_window_ms) || PIN_WINDOW_MS;
+        const pulseWin = Number(secRow.pulse_window_ms) || PULSE_WINDOW_MS;
+        const curPinSlot = Math.floor(nowMs / pinWin);
+        const curPulseSlot = Math.floor(nowMs / pulseWin);
+        const pin = await computePinForSlot(secRow.pin_secret, curPinSlot);
+        const pulse = await computePulseForSlot(secRow.pin_secret, curPulseSlot);
 
         return jsonRes({
+          ok: true,
           sessionId,
           pin,
-          pinRemainingMs: PIN_WINDOW_MS - (nowMs % PIN_WINDOW_MS),
           pulse,
-          pulseRemainingMs: PULSE_WINDOW_MS - (nowMs % PULSE_WINDOW_MS),
-          geoEnforced: secRow.geo_enforced === 1,
-          serverTimeMs: nowMs,
+          geoEnforced: Number(secRow.geo_enforced) === 1,
+          pinWindowMs: pinWin,
+          pulseWindowMs: pulseWin,
+          pinExpiresInMs: pinWin - (nowMs % pinWin),
+          pulseExpiresInMs: pulseWin - (nowMs % pulseWin),
+          serverTimeMs: nowMs
         });
       }
 
-      // 6. Secure Server-Side Student Check-in (6s PIN + 2.5s Pulse + Geofencing + Fake GPS Detector)
-      
       // 5.9 Pre-check Geofence & Cooldown Status for Student Attendance Screen
       if (path === "/api/attendance/geo-status" && request.method === "GET") {
         const u = new URL(request.url);
@@ -624,15 +671,19 @@ export default {
 
         let geoEnforced = true;
         let activeSessionId = "";
+        let pinWindowMs = PIN_WINDOW_MS;
+        let pulseWindowMs = PULSE_WINDOW_MS;
         if (sessParam) {
-          const sr = await env.DB.prepare("SELECT session_id, geo_enforced FROM session_secrets WHERE session_id = ?").bind(sessParam).first();
+          const sr = await env.DB.prepare("SELECT session_id, geo_enforced, pin_window_ms, pulse_window_ms FROM session_secrets WHERE session_id = ?").bind(sessParam).first();
           if (sr) {
             geoEnforced = Number(sr.geo_enforced) === 1;
             activeSessionId = sr.session_id;
+            if (sr.pin_window_ms) pinWindowMs = Number(sr.pin_window_ms);
+            if (sr.pulse_window_ms) pulseWindowMs = Number(sr.pulse_window_ms);
           }
         } else {
           const [secRes, sessRes] = await Promise.all([
-            env.DB.prepare("SELECT session_id, geo_enforced, created_at FROM session_secrets WHERE created_at >= ? ORDER BY created_at DESC").bind(nowMs - 4 * 3600 * 1000).all(),
+            env.DB.prepare("SELECT session_id, geo_enforced, pin_window_ms, pulse_window_ms, created_at FROM session_secrets WHERE created_at >= ? ORDER BY created_at DESC").bind(nowMs - 4 * 3600 * 1000).all(),
             env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_sessions'").all()
           ]);
           const openMap = new Map();
@@ -651,6 +702,8 @@ export default {
             if (!courseParam && enrolledSet.size > 0 && !enrolledSet.has(cid) && (!cCode || !enrolledSet.has(cCode))) continue;
             geoEnforced = Number(sr.geo_enforced) === 1;
             activeSessionId = sr.session_id;
+            if (sr.pin_window_ms) pinWindowMs = Number(sr.pin_window_ms);
+            if (sr.pulse_window_ms) pulseWindowMs = Number(sr.pulse_window_ms);
             break;
           }
         }
@@ -661,6 +714,8 @@ export default {
           geoEnforced,
           isExempt,
           activeSessionId,
+          pinWindowMs,
+          pulseWindowMs,
           lockedUntilMs: rl.lockedUntilMs,
           retryAfterSec: rl.retryAfterSec
         });
@@ -753,16 +808,20 @@ export default {
         }
 
         // Verify 6-second PIN (current + 1 grace window)
-        const validPin0 = await computePinForSlot(secRow.pin_secret, curPinSlot);
-        const validPin1 = await computePinForSlot(secRow.pin_secret, curPinSlot - 1);
+        const secPinWin = Number(secRow.pin_window_ms) || PIN_WINDOW_MS;
+        const secPinSlot = Math.floor(nowMs / secPinWin);
+        const validPin0 = await computePinForSlot(secRow.pin_secret, secPinSlot);
+        const validPin1 = await computePinForSlot(secRow.pin_secret, secPinSlot - 1);
         if (cleanPin !== validPin0 && cleanPin !== validPin1) {
           return jsonRes({ error: "انتهت صلاحية الـ PIN (6 ثواني) — أدخل الكود الظاهر الآن على الشاشة." }, 400);
         }
 
         // Verify 2.5-second Visual Pulse (if provided / required for PIN mode)
         if (pulseId) {
-          const validPulse0 = await computePulseForSlot(secRow.pin_secret, curPulseSlot);
-          const validPulse1 = await computePulseForSlot(secRow.pin_secret, curPulseSlot - 1);
+          const secPulseWin = Number(secRow.pulse_window_ms) || PULSE_WINDOW_MS;
+          const secPulseSlot = Math.floor(nowMs / secPulseWin);
+          const validPulse0 = await computePulseForSlot(secRow.pin_secret, secPulseSlot);
+          const validPulse1 = await computePulseForSlot(secRow.pin_secret, secPulseSlot - 1);
           if (pulseId !== validPulse0.id && pulseId !== validPulse1.id) {
             return jsonRes({ error: "اللون/الشكل المختار غير مطابق للشاشة — اختر الرمز المضيء الآن." }, 400);
           }
