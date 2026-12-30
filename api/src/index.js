@@ -1,8 +1,24 @@
 import { handleLmsRoutes } from "./lms-routes.js";
+function buildCorsHeaders(request) {
+  const origin = request ? (request.headers.get("Origin") || "") : "";
+  const allowed =
+    origin === "https://muc-csai-portal.pages.dev" ||
+    origin === "https://muc-csai-student.pages.dev" ||
+    /^https:\/\/[a-z0-9-]+\.muc-csai-(portal|student)\.pages\.dev$/i.test(origin) ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  return {
+    "Access-Control-Allow-Origin": allowed ? origin : "https://muc-csai-portal.pages.dev",
+    "Vary": "Origin",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, PATCH",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Device-Id",
+  };
+}
+
 const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://muc-csai-portal.pages.dev",
+  "Vary": "Origin",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, PATCH",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Device-Id",
 };
 
 const PIN_WINDOW_MS = 10000;
@@ -113,7 +129,8 @@ async function getAuthUser(request, env) {
   const authHeader = request.headers.get("Authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   if (!token) return null;
-  const secret = env.JWT_SECRET || "muc-csai-fallback-secret-change-me";
+  if (!env.JWT_SECRET) return null;
+  const secret = env.JWT_SECRET;
   return await verifyJwt(token, secret);
 }
 
@@ -369,29 +386,34 @@ async function trackStaffActivity(env, user, action, col = "", details = "", del
   }
 }
 
+// MUC_SECURITY_HARDENED_V2: Lock /api/docs/* strictly to authenticated Staff (admin/doctor/ta)
 function canReadCol(user, col, isSingleGet) {
-  if (user && !user.isAnonymous) return true; // staff (admin, doctor, ta)
-  const publicGetCols = ["students", "courses", "attendance_sessions", "attendance_pins", "attendance_devices"];
-  const publicListCols = ["attendance_sessions", "attendance_records"];
-  if (isSingleGet) return publicGetCols.includes(col);
-  return publicListCols.includes(col);
+  return Boolean(user && !user.isAnonymous && ["admin", "doctor", "ta"].includes(user.role));
 }
 
 function canWriteCol(user, col) {
-  if (user && !user.isAnonymous) return true; // staff
-  const studentWriteCols = ["attendance_records", "attendance_devices", "attendance_alerts"];
-  return studentWriteCols.includes(col);
+  return Boolean(user && !user.isAnonymous && ["admin", "doctor", "ta"].includes(user.role));
 }
 
 export default {
   async fetch(request, env) {
+    const corsHeaders = buildCorsHeaders(request);
+    const jsonRes = (data, status = 200) =>
+      new Response(JSON.stringify(data), {
+        status,
+        headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+      });
+
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204, headers: corsHeaders });
     }
 
     const url = new URL(request.url);
     const path = url.pathname;
-    const jwtSecret = env.JWT_SECRET || "muc-csai-fallback-secret-change-me";
+    if (!env.JWT_SECRET) {
+      return jsonRes({ error: "Server security misconfiguration: JWT_SECRET not set." }, 500);
+    }
+    const jwtSecret = env.JWT_SECRET;
 
     try {
       // 1. Health & Server Clock Sync
@@ -456,10 +478,7 @@ export default {
       }
 
       if (path === "/api/auth/anon" && request.method === "POST") {
-        const uid = "anon_" + randomHex(8);
-        const userPayload = { uid, email: null, role: "student", isAnonymous: true };
-        const token = await signJwt(userPayload, jwtSecret, 60 * 60 * 24 * 30);
-        return jsonRes({ token, user: userPayload });
+        return jsonRes({ error: "Anonymous sessions are disabled for security." }, 403);
       }
 
       if (path === "/api/auth/me" && request.method === "GET") {
