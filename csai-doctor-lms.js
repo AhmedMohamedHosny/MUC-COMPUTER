@@ -421,6 +421,22 @@ function openAddItemModal(section) {
           <textarea id="aim-desc" rows="2" placeholder="Optional notes or due date for students..." style="width:100%;box-sizing:border-box;padding:9px;border:1.5px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;"></textarea>
         </div>
 
+        <div style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;padding:10px 12px;">
+          <div style="font-size:12px;font-weight:800;color:#0f172a;margin-bottom:7px;">🕒 موعد ظهور المحاضرة للطلاب (Release Schedule)</div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:#334155;">
+            <label style="cursor:pointer;display:flex;align-items:center;gap:5px;">
+              <input type="radio" name="aim-sched" value="now" checked> 📤 نشر فوري الآن
+            </label>
+            <label style="cursor:pointer;display:flex;align-items:center;gap:5px;">
+              <input type="radio" name="aim-sched" value="later"> 🗓️ جدولة بيوم وساعة محددة
+            </label>
+          </div>
+          <div id="aim-sched-wrap" style="display:none;margin-top:9px;">
+            <label style="display:block;font-size:11.5px;font-weight:700;color:#64748b;margin-bottom:4px;">اختر اليوم والساعة (تظهر تلقائياً للطلاب في هذا التوقيت بالضبط):</label>
+            <input id="aim-publish-at" type="datetime-local" style="width:100%;box-sizing:border-box;padding:9px;border:1.5px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;font-family:inherit;" />
+          </div>
+        </div>
+
         <div id="aim-err" style="display:none;background:#fee2e2;color:#b91c1c;padding:8px 10px;border-radius:8px;font-size:12.5px;font-weight:700;"></div>
 
         <button id="aim-submit" type="button" style="background:#7f1d1d;color:#fff;border:none;padding:11px;border-radius:9px;font-weight:800;font-size:14px;cursor:pointer;">📤 Publish to Students</button>
@@ -466,6 +482,23 @@ function openAddItemModal(section) {
     btnFile.style.background = "#f8fafc"; btnFile.style.color = "#334155";
   };
 
+  // MUC_DOCTOR_SCHEDULE_V1
+  const schedWrap = body.querySelector("#aim-sched-wrap");
+  const schedInp = body.querySelector("#aim-publish-at");
+  body.querySelectorAll('input[name="aim-sched"]').forEach((r) => {
+    r.onchange = () => {
+      const later = r.value === "later" && r.checked;
+      schedWrap.style.display = later ? "block" : "none";
+      submitBtn.textContent = later ? "🕒 جدولة النشر التلقائي" : "📤 Publish to Students";
+      if (later && !schedInp.value) {
+        const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        d.setMinutes(0, 0, 0);
+        const pad = (n) => String(n).padStart(2, "0");
+        schedInp.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":00";
+      }
+    };
+  });
+
   submitBtn.onclick = async () => {
     const title = titleInp.value.trim();
     const description = body.querySelector("#aim-desc").value.trim();
@@ -497,14 +530,30 @@ function openAddItemModal(section) {
       const res = await fetch(`${API}/api/lms/materials`, {
         method: "POST",
         headers: authHeaders(),
-        body: JSON.stringify({ courseId: selectedCourseId, sectionId: section.id, title, description, fileId, fileUrl, fileType })
+        body: JSON.stringify({
+          courseId: selectedCourseId,
+          sectionId: section.id,
+          title,
+          description,
+          fileId,
+          fileUrl,
+          fileType,
+          publishAt: (() => {
+            const isLater = body.querySelector('input[name="aim-sched"]:checked')?.value === "later";
+            if (!isLater) return 0;
+            const rawDt = schedInp ? schedInp.value : "";
+            const ts = rawDt ? new Date(rawDt).getTime() : 0;
+            if (!ts || isNaN(ts)) throw new Error("يرجى اختيار تاريخ وساعة صحيحة للجدولة.");
+            return ts;
+          })()
+        })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to publish item");
       close();
       await loadCourseContent();
       renderView();
-      notify(`✅ "${title}" published to students!`);
+      notify(body.querySelector('input[name="aim-sched"]:checked')?.value === "later" ? `🕒 تم جدولة "${title}" وستنزل تلقائياً في موعدها!` : `✅ "${title}" published to students!`);
     } catch (e) {
       errBox.style.display = "block";
       errBox.textContent = "❌ " + e.message;
@@ -742,10 +791,18 @@ function renderView() {
                     : `<div style="display:grid;gap:8px;">${secItems.map((m) => `
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:9px;background:#f8fafc;">
                           <div>
-                            <div style="font-weight:700;color:#0f172a;font-size:13.5px;">📄 ${esc(m.title)} <span style="font-size:11px;color:#64748b;text-transform:uppercase;">(${esc(m.file_type)})</span></div>
+                            <div style="font-weight:700;color:#0f172a;font-size:13.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                              <span>📄 ${esc(m.title)}</span>
+                              <span style="font-size:11px;color:#64748b;text-transform:uppercase;">(${esc(m.file_type)})</span>
+                              ${Number(m.publish_at) > Date.now()
+                                ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;">🕒 مجدول: ${esc(fmtTime(Number(m.publish_at)))}</span>`
+                                : `<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">✅ منشور</span>`}
+                            </div>
                             ${m.description ? `<div style="font-size:12px;color:#475569;margin-top:2px;">${esc(m.description)}</div>` : ""}
                           </div>
-                          <div style="display:flex;gap:6px;">
+                          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                            ${Number(m.publish_at) > Date.now() ? `<button type="button" class="mat-pubnow-btn" data-id="${esc(m.id)}" data-title="${esc(m.title)}" style="background:#dcfce7;color:#166534;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">⚡ نشر الآن</button>` : ""}
+                            <button type="button" class="mat-sched-btn" data-id="${esc(m.id)}" data-title="${esc(m.title)}" data-pub="${Number(m.publish_at) || 0}" style="background:#fef3c7;color:#92400e;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">🕒 الموعد</button>
                             <a href="${esc(m.resolved_url || m.file_url)}" target="_blank" rel="noopener" style="background:#e0f2fe;color:#0369a1;padding:5px 10px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:700;">Open ↗</a>
                             <button type="button" class="mat-del-btn" data-id="${esc(m.id)}" data-title="${esc(m.title)}" style="background:#fee2e2;color:#b91c1c;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">Delete</button>
                           </div>
@@ -1014,6 +1071,51 @@ function renderView() {
       await fetch(`${API}/api/lms/sections/${encodeURIComponent(b.dataset.secid)}`, { method: "DELETE", headers: authHeaders() });
       await loadCourseContent(); renderView();
       notify(`🗑️ Section "${b.dataset.title}" deleted.`);
+    });
+
+    container.querySelectorAll(".mat-pubnow-btn").forEach((b) => b.onclick = async () => {
+      const res = await fetch(`${API}/api/lms/materials/${encodeURIComponent(b.dataset.id)}/schedule`, {
+        method: "POST", headers: authHeaders(), body: JSON.stringify({ publishAt: 0 })
+      });
+      if (!res.ok) return notify("❌ فشل النشر الفوري", "err");
+      await loadCourseContent(); renderView();
+      notify(`⚡ تم نشر "${b.dataset.title}" للطلاب الآن!`);
+    });
+
+    container.querySelectorAll(".mat-sched-btn").forEach((b) => b.onclick = () => {
+      const curMs = Number(b.dataset.pub) || 0;
+      const defDate = new Date(curMs > Date.now() ? curMs : Date.now() + 24 * 60 * 60 * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      const defVal = defDate.getFullYear() + "-" + pad(defDate.getMonth() + 1) + "-" + pad(defDate.getDate()) + "T" + pad(defDate.getHours()) + ":" + pad(defDate.getMinutes());
+      const { body: mb, close: mClose } = openCleanModal({
+        title: `🕒 تحديد موعد نشر: ${esc(b.dataset.title)}`,
+        subtitle: "اختر اليوم والساعة التي ستظهر فيها المحاضرة تلقائياً للطلاب، أو انشرها فوراً.",
+        maxWidth: 440,
+        bodyHtml: `
+          <div style="display:grid;gap:12px;">
+            <input id="rs-dt" type="datetime-local" value="${defVal}" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;font-family:inherit;" />
+            <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+              <button id="rs-now" type="button" style="background:#dcfce7;color:#166534;border:none;padding:9px 13px;border-radius:8px;font-weight:700;cursor:pointer;">⚡ نشر فوراً</button>
+              <button id="rs-save" type="button" style="background:#7f1d1d;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:800;cursor:pointer;">💾 حفظ الموعد</button>
+            </div>
+          </div>`
+      });
+      mb.querySelector("#rs-now").onclick = async () => {
+        await fetch(`${API}/api/lms/materials/${encodeURIComponent(b.dataset.id)}/schedule`, {
+          method: "POST", headers: authHeaders(), body: JSON.stringify({ publishAt: 0 })
+        });
+        mClose(); await loadCourseContent(); renderView();
+        notify(`⚡ تم نشر "${b.dataset.title}" فوراً!`);
+      };
+      mb.querySelector("#rs-save").onclick = async () => {
+        const ts = new Date(mb.querySelector("#rs-dt").value).getTime();
+        if (!ts || isNaN(ts)) return notify("يرجى اختيار تاريخ وساعة صحيحة", "err");
+        await fetch(`${API}/api/lms/materials/${encodeURIComponent(b.dataset.id)}/schedule`, {
+          method: "POST", headers: authHeaders(), body: JSON.stringify({ publishAt: ts })
+        });
+        mClose(); await loadCourseContent(); renderView();
+        notify(`🕒 تم تحديث موعد نشر "${b.dataset.title}"!`);
+      };
     });
 
     container.querySelectorAll(".mat-del-btn").forEach((b) => b.onclick = async () => {

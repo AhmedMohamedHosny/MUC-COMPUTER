@@ -137,7 +137,17 @@ async function getStorageConfig(env) {
   };
 }
 
+let _pubColReady = false;
+async function ensurePublishAtColumn(env) { // MUC_SCHEDULED_RELEASE_V1
+  if (_pubColReady) return;
+  try {
+    await env.DB.prepare("ALTER TABLE course_materials ADD COLUMN publish_at INTEGER DEFAULT 0").run();
+  } catch (_) {}
+  _pubColReady = true;
+}
+
 export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity) {
+  await ensurePublishAtColumn(env);
   if (!path.startsWith("/api/student/hub/") && !path.startsWith("/api/lms/")) {
     return null;
   }
@@ -711,8 +721,9 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
           sortOrder: s.sort_order || 0,
         }));
 
+      const nowReleaseMs = Date.now();
       const materials = allMaterials
-        .filter((m) => String(m.course_id) === cid)
+        .filter((m) => String(m.course_id) === cid && (!m.publish_at || Number(m.publish_at) <= nowReleaseMs))
         .map((m) => ({
           id: m.id,
           sectionId: m.section_id || "",
@@ -721,7 +732,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
           fileUrl: m.file_id ? `${origin}/api/lms/files/${encodeURIComponent(m.file_id)}` : m.file_url,
           fileType: m.file_type || "pdf",
           lectureNumber: m.lecture_number || 0,
-          createdAt: m.created_at,
+          createdAt: Number(m.publish_at) > 0 ? Number(m.publish_at) : m.created_at,
         }));
 
       const quizzes = allQuizzes
@@ -868,9 +879,10 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
       return jsonRes({ error: "Course, title, and file or URL are required" }, 400);
     }
 
+    const publishAt = Number(body.publishAt) > 0 ? Number(body.publishAt) : 0;
     const id = makeId("mat");
     await env.DB.prepare(
-      "INSERT INTO course_materials (id, course_id, doctor_id, title, description, file_url, file_type, lecture_number, created_at, section_id, file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO course_materials (id, course_id, doctor_id, title, description, file_url, file_type, lecture_number, created_at, section_id, file_id, publish_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(
       id,
       courseId,
@@ -882,11 +894,23 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
       Number(body.lectureNumber) || 0,
       Date.now(),
       sectionId,
-      fileId
+      fileId,
+      publishAt
     ).run();
 
     await trackStaffActivity(env, caller, "MATERIAL_ADD", "course_materials", `Uploaded (${title}) to ${courseId}`, { writes: 1 }, request);
     return jsonRes({ ok: true, id, fileUrl });
+  }
+
+  if (path.match(/^\/api\/lms\/materials\/[^/]+(\/schedule)?$/) && (request.method === "PATCH" || request.method === "POST")) {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const matId = decodeURIComponent(path.split("/")[4]).trim();
+    const body = await request.json().catch(() => ({}));
+    const publishAt = Number(body.publishAt) > 0 ? Number(body.publishAt) : 0;
+    await env.DB.prepare("UPDATE course_materials SET publish_at = ? WHERE id = ?").bind(publishAt, matId).run();
+    await trackStaffActivity(env, caller, "MATERIAL_SCHEDULE", "course_materials", `Updated schedule (${matId}) -> ${publishAt || "NOW"}`, { writes: 1 }, request);
+    return jsonRes({ ok: true, id: matId, publishAt });
   }
 
   if (path.startsWith("/api/lms/materials/") && request.method === "DELETE") {
