@@ -401,7 +401,7 @@ function openAddItemModal(section) {
             <input id="aim-file-input" type="file" style="display:none;" />
           </div>
           ${storageCfg.gdriveBridgeUrl ? `
-            <div style="margin-top:8px;display:flex;gap:10px;font-size:12px;color:#334155;font-weight:700;">
+            <div style="display:none;"><!-- MUC_HIDE_DRIVE_FROM_DOCTOR_V1 -->
               <label style="cursor:pointer;"><input type="radio" name="aim-dest" value="gdrive" checked> ☁️ Save to Google Drive (15 GB)</label>
               <label style="cursor:pointer;"><input type="radio" name="aim-dest" value="d1"> ⚡ Direct Portal Storage (up to 10 MB)</label>
             </div>` : ""}
@@ -751,7 +751,7 @@ function renderView() {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
         <div style="font-size:13px;color:#475569;">Manage course sections, hide/show sections for students, reorder, or upload files up to <b>50 MB</b> directly from your device.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="lms-storage-btn" type="button" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">
+          <button id="lms-storage-btn" type="button" style="display:none !important;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">
             ☁️ ${storageCfg.gdriveBridgeUrl ? "Google Drive Connected ✓" : "Cloud Storage (50MB / Drive)"}
           </button>
           <button id="lms-add-section-btn" type="button" style="background:#7f1d1d;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:800;cursor:pointer;font-size:13px;">+ Add Main Section</button>

@@ -472,7 +472,79 @@ window.CSAI_ANTI_CHEAT = {
 };
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", mountAdminGeoWidget);
+  
+function mountAdminDriveWidget() { // MUC_ADMIN_DRIVE_WIDGET_V1
+  if (!location.pathname.includes("admin")) return;
+  const ensureBtn = () => {
+    const ok = isLoggedInAdminUI();
+    let fab = document.getElementById("csai-admin-drive-fab");
+    if (!ok) { if (fab) fab.remove(); return; }
+    if (fab) return;
+    fab = document.createElement("button");
+    fab.id = "csai-admin-drive-fab";
+    fab.type = "button";
+    fab.innerHTML = "☁️ تخزين Google Drive للكلية";
+    fab.style.cssText = "position:fixed;bottom:78px;left:20px;z-index:9998;background:#0f172a;color:#fff;border:1px solid rgba(255,255,255,0.18);border-radius:999px;padding:10px 16px;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 24px rgba(15,23,42,0.28);font-family:inherit;";
+    fab.onclick = async () => {
+      if (!isLoggedInAdminUI()) return;
+      let curUrl = "";
+      try {
+        const r = await fetch(`${API}/api/lms/settings/storage`, { headers: authHeaders() });
+        const d = await r.json();
+        curUrl = d.gdriveBridgeUrl || "";
+      } catch (_) {}
+      const ov = document.createElement("div");
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px;";
+      ov.innerHTML = `
+        <div style="background:#fff;color:#0f172a;border-radius:16px;max-width:520px;width:100%;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.3);direction:rtl;font-family:inherit;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h3 style="margin:0;font-size:17px;font-weight:800;">☁️ إعدادات Google Drive للكلية (للمشرف فقط)</h3>
+            <button id="adm-gd-x" type="button" style="border:none;background:#f1f5f9;width:30px;height:30px;border-radius:8px;cursor:pointer;font-weight:800;">✕</button>
+          </div>
+          <div style="background:${curUrl ? "#f0fdf4" : "#fefce8"};border:1px solid ${curUrl ? "#bbf7d0" : "#fde68a"};color:${curUrl ? "#166534" : "#92400e"};padding:9px 12px;border-radius:9px;font-size:12.5px;font-weight:700;margin-bottom:12px;">
+            ${curUrl ? "✅ مربوط حالياً — جميع ملفات الدكاترة تُرفع تلقائياً إلى Google Drive." : "⚠️ غير مربوط بعد — الصق رابط MUC-Drive-Bridge مرة واحدة لكل الكلية."}
+          </div>
+          <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">رابط Google Apps Script Web App (ينتهي بـ /exec?faculty=CSAI)</label>
+          <input id="adm-gd-inp" type="url" dir="ltr" value="${curUrl.replace(/"/g, "&quot;")}" placeholder="https://script.google.com/macros/s/.../exec?faculty=CSAI" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:9px;font-size:13px;color:#0f172a;margin-bottom:10px;" />
+          <div id="adm-gd-msg" style="display:none;font-size:12.5px;font-weight:700;padding:8px 10px;border-radius:8px;margin-bottom:10px;"></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button id="adm-gd-close" type="button" style="background:#e2e8f0;color:#1e293b;border:none;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;">إغلاق</button>
+            <button id="adm-gd-save" type="button" style="background:#7f1d1d;color:#fff;border:none;padding:9px 18px;border-radius:8px;font-weight:800;cursor:pointer;">💾 حفظ للكلية كلها</button>
+          </div>
+        </div>`;
+      document.body.appendChild(ov);
+      const close = () => ov.remove();
+      ov.querySelector("#adm-gd-x").onclick = close;
+      ov.querySelector("#adm-gd-close").onclick = close;
+      ov.querySelector("#adm-gd-save").onclick = async () => {
+        const url = ov.querySelector("#adm-gd-inp").value.trim();
+        const msg = ov.querySelector("#adm-gd-msg");
+        const res = await fetch(`${API}/api/lms/settings/storage`, {
+          method: "POST",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({ gdriveBridgeUrl: url })
+        });
+        const data = await res.json().catch(() => ({}));
+        msg.style.display = "block";
+        if (!res.ok) {
+          msg.style.background = "#fee2e2"; msg.style.color = "#b91c1c";
+          msg.textContent = "❌ " + (data.error || "تعذر الحفظ");
+          return;
+        }
+        msg.style.background = "#dcfce7"; msg.style.color = "#166534";
+        msg.textContent = "✅ تم حفظ رابط Google Drive للكلية كلها بنجاح!";
+        setTimeout(close, 1100);
+      };
+    };
+    document.body.appendChild(fab);
+  };
+  setInterval(ensureBtn, 1200);
+  ensureBtn();
+}
+
+document.addEventListener("DOMContentLoaded", mountAdminGeoWidget);
+  document.addEventListener("DOMContentLoaded", mountAdminDriveWidget);
+  mountAdminDriveWidget();
 } else {
   mountAdminGeoWidget();
 }

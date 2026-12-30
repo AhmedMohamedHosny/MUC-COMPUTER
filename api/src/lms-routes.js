@@ -260,7 +260,9 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
 
   if (path === "/api/lms/settings/storage" && request.method === "POST") {
     const caller = await getAuthUser(request, env);
-    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    if (!caller || caller.isAnonymous || caller.role !== "admin") {
+      return jsonRes({ error: "Admin only: College Cloud Storage is managed by Super Admin." }, 403);
+    }
     const body = await request.json().catch(() => ({}));
     const url = String(body.gdriveBridgeUrl || "").trim();
     if (url && !/^https:\/\/script\.google\.com\/macros\/s\//i.test(url)) {
