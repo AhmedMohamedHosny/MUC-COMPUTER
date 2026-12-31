@@ -1,4 +1,4 @@
-// MUC CSAI Doctor Portal UI Polish & Full AR/EN Localization (v15.1)
+// MUC CSAI Doctor Portal UI Polish & Full AR/EN Localization (v15.2 - Zero-Loop Engine)
 (function () {
   if (location.pathname.includes("admin")) return;
 
@@ -10,7 +10,6 @@
   }
   const L = (ar, en) => (isAr() ? ar : en);
 
-  // Clean exact & phrase Arabic translations for LMS UI + Modals
   const AR_MAP = [
     ["Course Content & Online Quizzes Portal", "بوابة محتوى المقرر والاختبارات الإلكترونية"],
     ["Manage sections, upload files from your device, scan quizzes from images with AI, and sync grades to the Gradebook.", "إدارة أقسام المقرر، رفع المحاضرات والشيتات، مسح الاختبارات بالذكاء الاصطناعي، ومزامنة الدرجات تلقائياً."],
@@ -149,93 +148,99 @@
     ["e.g. Week 5 — Deep Learning", "مثال: الأسبوع الخامس — الشبكات العصبية"]
   ];
 
-  // Replace cluttered emojis with unified crisp FontAwesome icons
-  const ICON_REPLACE = [
-    ["📚", '<i class="fa-solid fa-layer-group lms-ic"></i>'],
-    ["📂", '<i class="fa-solid fa-folder-open lms-ic"></i>'],
-    ["📝", '<i class="fa-solid fa-file-pen lms-ic"></i>'],
-    ["📢", '<i class="fa-solid fa-bullhorn lms-ic"></i>'],
-    ["⚡", '<i class="fa-solid fa-bolt lms-ic"></i>'],
-    ["✨", '<i class="fa-solid fa-wand-magic-sparkles lms-ic"></i>'],
-    ["🛡️", '<i class="fa-solid fa-shield-halved lms-ic"></i>'],
-    ["🔀", '<i class="fa-solid fa-shuffle lms-ic"></i>'],
-    ["1️⃣", '<i class="fa-solid fa-square-check lms-ic"></i>'],
-    ["⛔", '<i class="fa-solid fa-ban lms-ic"></i>'],
-    ["🖥️", '<i class="fa-solid fa-expand lms-ic"></i>'],
-    ["🚫", '<i class="fa-solid fa-copyright lms-ic"></i>'],
-    ["📱", '<i class="fa-solid fa-mobile-screen-button lms-ic"></i>'],
-    ["📊", '<i class="fa-solid fa-chart-column lms-ic"></i>'],
-    ["✅", '<i class="fa-solid fa-circle-check lms-ic"></i>'],
-    ["📍", '<i class="fa-solid fa-location-dot lms-ic"></i>'],
-    ["🚀", '<i class="fa-solid fa-rocket lms-ic"></i>'],
-    ["📋", '<i class="fa-solid fa-clipboard-list lms-ic"></i>'],
-    ["📥", '<i class="fa-solid fa-file-csv lms-ic"></i>'],
-    ["🗑️", '<i class="fa-solid fa-trash-can lms-ic"></i>'],
-    ["👁️", '<i class="fa-solid fa-eye lms-ic"></i>'],
-    ["🙈", '<i class="fa-solid fa-eye-slash lms-ic"></i>'],
-    ["✏️", '<i class="fa-solid fa-pen lms-ic"></i>'],
-    ["📄", '<i class="fa-regular fa-file-lines lms-ic"></i>'],
-    ["🕒", '<i class="fa-regular fa-clock lms-ic"></i>'],
-    ["📁", '<i class="fa-solid fa-upload lms-ic"></i>'],
-    ["🔗", '<i class="fa-solid fa-link lms-ic"></i>'],
-    ["📤", '<i class="fa-solid fa-paper-plane lms-ic"></i>'],
-    ["➕", '<i class="fa-solid fa-plus lms-ic"></i>'],
-    ["📸", '<i class="fa-solid fa-camera lms-ic"></i>'],
-    ["🖼️", '<i class="fa-regular fa-image lms-ic"></i>']
+  const ICON_PATTERNS = [
+    [/\uD83D\uDCDA/g, '<i class="fa-solid fa-layer-group lms-ic"></i>'],
+    [/\uD83D\uDCC2/g, '<i class="fa-solid fa-folder-open lms-ic"></i>'],
+    [/\uD83D\uDCDD/g, '<i class="fa-solid fa-file-pen lms-ic"></i>'],
+    [/\uD83D\uDCE2/g, '<i class="fa-solid fa-bullhorn lms-ic"></i>'],
+    [/\u26A1\uFE0F?/g, '<i class="fa-solid fa-bolt lms-ic"></i>'],
+    [/\u2728/g, '<i class="fa-solid fa-wand-magic-sparkles lms-ic"></i>'],
+    [/\uD83D\uDEE1\uFE0F?/g, '<i class="fa-solid fa-shield-halved lms-ic"></i>'],
+    [/\uD83D\uDD00/g, '<i class="fa-solid fa-shuffle lms-ic"></i>'],
+    [/1\uFE0F?\u20E3/g, '<i class="fa-solid fa-square-check lms-ic"></i>'],
+    [/\u26D4\uFE0F?/g, '<i class="fa-solid fa-ban lms-ic"></i>'],
+    [/\uD83D\uDDA5\uFE0F?/g, '<i class="fa-solid fa-expand lms-ic"></i>'],
+    [/\uD83D\uDEAB/g, '<i class="fa-solid fa-copyright lms-ic"></i>'],
+    [/\uD83D\uDCF1/g, '<i class="fa-solid fa-mobile-screen-button lms-ic"></i>'],
+    [/\uD83D\uDCCA/g, '<i class="fa-solid fa-chart-column lms-ic"></i>'],
+    [/\u2705/g, '<i class="fa-solid fa-circle-check lms-ic"></i>'],
+    [/\uD83D\uDCCD/g, '<i class="fa-solid fa-location-dot lms-ic"></i>'],
+    [/\uD83D\uDE80/g, '<i class="fa-solid fa-rocket lms-ic"></i>'],
+    [/\uD83D\uDCCB/g, '<i class="fa-solid fa-clipboard-list lms-ic"></i>'],
+    [/\uD83D\uDCE5/g, '<i class="fa-solid fa-file-csv lms-ic"></i>'],
+    [/\uD83D\uDDD1\uFE0F?/g, '<i class="fa-solid fa-trash-can lms-ic"></i>'],
+    [/\uD83D\uDC41\uFE0F?/g, '<i class="fa-solid fa-eye lms-ic"></i>'],
+    [/\uD83D\uDE48/g, '<i class="fa-solid fa-eye-slash lms-ic"></i>'],
+    [/\u270F\uFE0F?/g, '<i class="fa-solid fa-pen lms-ic"></i>'],
+    [/\uD83D\uDCC4/g, '<i class="fa-regular fa-file-lines lms-ic"></i>'],
+    [/\uD83D\uDD52/g, '<i class="fa-regular fa-clock lms-ic"></i>'],
+    [/\uD83D\uDCC1/g, '<i class="fa-solid fa-upload lms-ic"></i>'],
+    [/\uD83D\uDD17/g, '<i class="fa-solid fa-link lms-ic"></i>'],
+    [/\uD83D\uDCE4/g, '<i class="fa-solid fa-paper-plane lms-ic"></i>'],
+    [/\u2795/g, '<i class="fa-solid fa-plus lms-ic"></i>'],
+    [/\uD83D\uDCF8/g, '<i class="fa-solid fa-camera lms-ic"></i>'],
+    [/\uD83D\uDDBC\uFE0F?/g, '<i class="fa-regular fa-image lms-ic"></i>'],
+    [/\u23F3/g, '<i class="fa-solid fa-spinner fa-spin lms-ic"></i>']
   ];
 
-  function translateTextNode(node) {
-    if (!node || !node.nodeValue || !node.nodeValue.trim()) return;
-    let txt = node.nodeValue;
-    if (isAr()) {
-      txt = txt.replace(/Question #(\d+)/g, "السؤال #$1");
-      txt = txt.replace(/Add Content to "([^"]+)"/g, 'إضافة محتوى إلى "$1"');
-      txt = txt.replace(/\bmin\b/g, "دقيقة");
-      for (const [en, ar] of AR_MAP) {
-        if (txt.includes(en)) txt = txt.split(en).join(ar);
-      }
-    }
-    if (txt !== node.nodeValue) node.nodeValue = txt;
-  }
-
-  function replaceEmojisInEl(root) {
+  function translateAndCleanIcons(root) {
+    const ar = isAr();
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
     let n;
     while ((n = walker.nextNode())) {
-      if (n.parentElement && /^(SCRIPT|STYLE|TEXTAREA|PRE|OPTION)$/.test(n.parentElement.tagName)) continue;
+      const pe = n.parentElement;
+      if (!pe || /^(SCRIPT|STYLE|TEXTAREA|PRE|OPTION)$/.test(pe.tagName)) continue;
+      if (pe.dataset && pe.dataset.lmsClean === "1") continue;
       nodes.push(n);
     }
+
     for (const tn of nodes) {
-      translateTextNode(tn);
-      let val = tn.nodeValue || "";
-      let hit = false;
-      for (const [em] of ICON_REPLACE) {
-        if (val.includes(em)) { hit = true; break; }
-      }
-      if (hit && tn.parentNode) {
-        let html = val.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        for (const [em, ic] of ICON_REPLACE) {
-          if (html.includes(em)) html = html.split(em).join(ic);
+      const orig = tn.nodeValue || "";
+      if (!orig.trim()) continue;
+      let txt = orig;
+      if (ar) {
+        txt = txt.replace(/Question #(\d+)/g, "السؤال #$1");
+        txt = txt.replace(/Add Content to "([^"]+)"/g, 'إضافة محتوى إلى "$1"');
+        txt = txt.replace(/\bmin\b/g, "دقيقة");
+        for (const [en, arStr] of AR_MAP) {
+          if (txt.includes(en)) txt = txt.split(en).join(arStr);
         }
+      }
+      let hasIcon = false;
+      for (const [rx] of ICON_PATTERNS) {
+        rx.lastIndex = 0;
+        if (rx.test(txt)) { hasIcon = true; break; }
+      }
+      if (hasIcon && tn.parentNode) {
+        let html = txt.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        for (const [rx, ic] of ICON_PATTERNS) html = html.replace(rx, ic);
         const span = document.createElement("span");
+        span.dataset.lmsClean = "1";
         span.innerHTML = html;
         tn.parentNode.replaceChild(span, tn);
+      } else if (txt !== orig) {
+        tn.nodeValue = txt;
       }
     }
-    // Translate placeholders & option texts in Arabic mode
-    if (isAr()) {
-      root.querySelectorAll("input[placeholder], textarea[placeholder]").forEach((inp) => {
-        let ph = inp.getAttribute("placeholder") || "";
-        ph = ph.replace(/^Option (\d+)$/, "الاختيار $1");
-        for (const [en, ar] of PH_MAP) if (ph === en) ph = ar;
-        inp.setAttribute("placeholder", ph);
-      });
+
+    root.querySelectorAll("input, textarea").forEach((inp) => {
+      if (inp.getAttribute("autocomplete") !== "off") inp.setAttribute("autocomplete", "off");
+      if (ar && inp.hasAttribute("placeholder")) {
+        const oldPh = inp.getAttribute("placeholder") || "";
+        let ph = oldPh.replace(/^Option (\d+)$/, "الاختيار $1");
+        for (const [en, arStr] of PH_MAP) if (ph === en) ph = arStr;
+        if (ph !== oldPh) inp.setAttribute("placeholder", ph);
+      }
+    });
+
+    if (ar) {
       root.querySelectorAll("option").forEach((opt) => {
-        let t = opt.textContent || "";
-        for (const [em] of ICON_REPLACE) t = t.split(em).join("").trim();
-        for (const [en, ar] of AR_MAP) if (t.includes(en)) t = t.split(en).join(ar);
-        opt.textContent = t;
+        const oldT = opt.textContent || "";
+        let t = oldT;
+        for (const [rx] of ICON_PATTERNS) t = t.replace(rx, "").trim();
+        for (const [en, arStr] of AR_MAP) if (t.includes(en)) t = t.split(en).join(arStr);
+        if (t !== oldT) opt.textContent = t;
       });
     }
   }
@@ -253,6 +258,8 @@
     };
 
     root.querySelectorAll(".lms-subtab").forEach((b) => {
+      if (b.dataset.lmsTabStyled === "1") return;
+      b.dataset.lmsTabStyled = "1";
       const isAct = (b.style.background || "").includes("127, 29, 29") || (b.style.background || "").includes("#7f1d1d") || b.classList.contains("active");
       b.style.removeProperty("background");
       b.style.removeProperty("color");
@@ -331,28 +338,61 @@
     updateCnt();
   }
 
-  let busy = false;
-  function polishContainer(root) {
-    if (!root || busy) return;
-    busy = true;
+  let lmsObs = null;
+  let qBoxObs = null;
+  let rafId = 0;
+
+  function attachQuizBoxObserver(lmsRoot) {
+    const qBox = lmsRoot.querySelector("#qz-questions-box");
+    if (qBoxObs) { qBoxObs.disconnect(); qBoxObs = null; }
+    if (qBox) {
+      qBoxObs = new MutationObserver(() => {
+        qBoxObs.disconnect();
+        unifyButtonStyles(qBox);
+        translateAndCleanIcons(qBox);
+        qBoxObs.takeRecords();
+        qBoxObs.observe(qBox, { childList: true });
+      });
+      qBoxObs.observe(qBox, { childList: true });
+    }
+  }
+
+  function runPolishSafely(root, isMainRoot) {
+    if (!root) return;
+    if (isMainRoot && lmsObs) lmsObs.disconnect();
     try {
-      root.dir = isAr() ? "rtl" : "ltr";
+      const targetDir = isAr() ? "rtl" : "ltr";
+      if (root.dir !== targetDir) root.dir = targetDir;
       collapseProctoringControls(root);
       unifyButtonStyles(root);
-      replaceEmojisInEl(root);
+      translateAndCleanIcons(root);
+      if (isMainRoot) attachQuizBoxObserver(root);
     } finally {
-      busy = false;
+      if (isMainRoot && lmsObs) {
+        lmsObs.takeRecords();
+        // ONLY direct childList (NOT subtree!) -> mathematically impossible to infinite-loop!
+        lmsObs.observe(root, { childList: true });
+      }
     }
+  }
+
+  function scheduleMainPolish(lmsRoot) {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      runPolishSafely(lmsRoot, true);
+    });
   }
 
   function syncSidebarAndQuickBar() {
     const navSpan = document.querySelector('.nav-item[data-view="course-content"] span');
-    if (navSpan) navSpan.textContent = L("محتوى المقرر والاختبارات", "Course Content & Quizzes");
+    const navLbl = L("محتوى المقرر والاختبارات", "Course Content & Quizzes");
+    if (navSpan && navSpan.textContent !== navLbl) navSpan.textContent = navLbl;
 
     const viewSec = document.getElementById("view-course-content");
     if (viewSec && viewSec.classList.contains("active")) {
       const h = document.getElementById("current-view-title");
-      if (h) h.textContent = L("محتوى المقرر والاختبارات", "Course Content & Quizzes");
+      if (h && h.textContent !== navLbl) h.textContent = navLbl;
     }
 
     const sidebar = document.getElementById("sidebar");
@@ -387,7 +427,8 @@
       };
     }
     const lbl = document.getElementById("sb-quick-lang-lbl");
-    if (lbl) lbl.textContent = isAr() ? "English" : "عربي";
+    const want = isAr() ? "English" : "عربي";
+    if (lbl && lbl.textContent !== want) lbl.textContent = want;
   }
 
   function boot() {
@@ -395,20 +436,20 @@
 
     const lmsRoot = document.getElementById("csai-course-content-root");
     if (lmsRoot) {
-      polishContainer(lmsRoot);
-      new MutationObserver(() => polishContainer(lmsRoot)).observe(lmsRoot, { childList: true, subtree: true });
+      lmsObs = new MutationObserver(() => scheduleMainPolish(lmsRoot));
+      runPolishSafely(lmsRoot, true);
     }
 
-    // Polish any clean modal opened by csai-doctor-lms.js
     new MutationObserver((muts) => {
       for (const m of muts) {
         for (const n of m.addedNodes) {
-          if (n && n.id === "csai-lms-modal-backdrop") polishContainer(n);
+          if (n && n.id === "csai-lms-modal-backdrop") {
+            requestAnimationFrame(() => runPolishSafely(n, false));
+          }
         }
       }
     }).observe(document.body, { childList: true });
 
-    // Scroll cleanly to top when opening Course Content tab
     const navLink = document.querySelector('.nav-item[data-view="course-content"]');
     if (navLink) {
       navLink.addEventListener("click", () => {
@@ -419,10 +460,9 @@
       });
     }
 
-    // React live when language changes
     new MutationObserver(() => {
       syncSidebarAndQuickBar();
-      if (lmsRoot && lmsRoot.children.length) polishContainer(lmsRoot);
+      if (lmsRoot && lmsRoot.children.length) scheduleMainPolish(lmsRoot);
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang", "dir"] });
   }
 
