@@ -402,8 +402,8 @@ function openAddItemModal(section) {
           </div>
           ${storageCfg.gdriveBridgeUrl ? `
             <div style="display:none;"><!-- MUC_HIDE_DRIVE_FROM_DOCTOR_V1 -->
-              <label style="cursor:pointer;"><input type="radio" name="aim-dest" value="gdrive" checked> ☁️ Save to Google Drive (15 GB)</label>
-              <label style="cursor:pointer;"><input type="radio" name="aim-dest" value="d1"> ⚡ Direct Portal Storage (up to 10 MB)</label>
+              <label style="cursor:pointer;"><input type="radio" name="aim-dest" value="gdrive" checked> ☁️ Save to Google Drive (College Cloud)</label>
+              <label style="cursor:pointer;"><input type="radio" name="aim-dest" value="d1"> ⚡ Direct Portal Storage (up to 50 MB)</label>
             </div>` : ""}
           <div id="aim-progress-wrap" style="display:none;margin-top:10px;">
             <div id="aim-progress-txt" style="font-size:12px;font-weight:700;color:#0284c7;margin-bottom:4px;">Uploading 0%...</div>
