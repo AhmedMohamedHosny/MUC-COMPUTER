@@ -204,6 +204,34 @@ async function _stuLoginClearFails(env, keys) {
   }
 }
 
+
+// MUC_ENDURANCE_V10_LMS: Indexed Attendance Reader for /api/student/hub/ (Reads ~40 rows instead of 270,000!)
+let _lmsAttIdxReady = false;
+async function ensureLmsAttendanceIdx(env) {
+  if (_lmsAttIdxReady) return;
+  try {
+    await env.DB.batch([
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS attendance_idx (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, course_id TEXT NOT NULL, student_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_att_student ON attendance_idx(student_id)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_att_session ON attendance_idx(session_id)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_att_course ON attendance_idx(course_id)")
+    ]);
+    const flag = await env.DB.prepare("SELECT id FROM docs WHERE col = 'lms_settings' AND id = 'att_idx_backfilled_v1'").first().catch(() => null);
+    if (!flag) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO attendance_idx (id, session_id, course_id, student_id, data, updated_at) " +
+        "SELECT id, COALESCE(json_extract(data, '$.sessionId'), ''), COALESCE(json_extract(data, '$.courseId'), ''), " +
+        "COALESCE(json_extract(data, '$.studentId'), json_extract(data, '$.student_id'), ''), data, updated_at " +
+        "FROM docs WHERE col = 'attendance_records'"
+      ).run();
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES ('lms_settings', 'att_idx_backfilled_v1', ?, ?)"
+      ).bind(JSON.stringify({ ok: true, at: Date.now() }), Date.now()).run();
+    }
+  } catch (_) {}
+  _lmsAttIdxReady = true;
+}
+
 let _pubColReady = false;
 async function ensurePublishAtColumn(env) { // MUC_SCHEDULED_RELEASE_V1
   if (_pubColReady) return;
@@ -733,7 +761,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
       env.DB.prepare("SELECT id, data FROM docs WHERE col = 'students' AND id = ?").bind(studentId).first(),
       env.DB.prepare("SELECT id, data FROM docs WHERE col = 'courses'").all(),
       env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_sessions'").all(),
-      env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_records'").all(),
+      ensureLmsAttendanceIdx(env).then(() => env.DB.prepare("SELECT id, data FROM attendance_idx WHERE student_id = ?").bind(studentId).all()),
       env.DB.prepare("SELECT id, data FROM docs WHERE col = 'course_grades'").all(),
       env.DB.prepare("SELECT * FROM course_sections ORDER BY sort_order ASC, created_at ASC").all(),
       env.DB.prepare("SELECT * FROM course_materials ORDER BY lecture_number ASC, created_at DESC").all(),

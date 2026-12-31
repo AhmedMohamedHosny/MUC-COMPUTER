@@ -467,6 +467,80 @@ async function trackStaffActivity(env, user, action, col = "", details = "", del
 }
 
 // MUC_SECURITY_HARDENED_V2: Lock /api/docs/* strictly to authenticated Staff (admin/doctor/ta)
+
+// =========================================================
+// MUC_ENDURANCE_V10: Indexed Attendance Mirror Table (Zero Full-Table Scans)
+// =========================================================
+let _attIdxReady = false;
+async function ensureAttendanceIdx(env) {
+  if (_attIdxReady) return;
+  try {
+    await env.DB.batch([
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS attendance_idx (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, course_id TEXT NOT NULL, student_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_att_student ON attendance_idx(student_id)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_att_session ON attendance_idx(session_id)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_att_course ON attendance_idx(course_id)")
+    ]);
+    const flag = await env.DB.prepare("SELECT id FROM docs WHERE col = 'lms_settings' AND id = 'att_idx_backfilled_v1'").first().catch(() => null);
+    if (!flag) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO attendance_idx (id, session_id, course_id, student_id, data, updated_at) " +
+        "SELECT id, COALESCE(json_extract(data, '$.sessionId'), ''), COALESCE(json_extract(data, '$.courseId'), ''), " +
+        "COALESCE(json_extract(data, '$.studentId'), json_extract(data, '$.student_id'), ''), data, updated_at " +
+        "FROM docs WHERE col = 'attendance_records'"
+      ).run();
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES ('lms_settings', 'att_idx_backfilled_v1', ?, ?)"
+      ).bind(JSON.stringify({ ok: true, at: Date.now() }), Date.now()).run();
+    }
+  } catch (e) {
+    console.warn("ensureAttendanceIdx warning:", e && e.message);
+  }
+  _attIdxReady = true;
+}
+
+async function queryAttendanceIdxFast(env, filters, countOnly) {
+  await ensureAttendanceIdx(env);
+  const fList = Array.isArray(filters) ? filters : [];
+  const colMap = { sessionId: "session_id", courseId: "course_id", studentId: "student_id", student_id: "student_id" };
+  let sqlWhere = [];
+  let binds = [];
+  const remaining = [];
+
+  for (const f of fList) {
+    const dbCol = f && colMap[f.field];
+    if (dbCol && f.op === "==" && f.value !== undefined && f.value !== null) {
+      sqlWhere.push(`${dbCol} = ?`);
+      binds.push(String(f.value));
+    } else if (dbCol && f.op === "in" && Array.isArray(f.value) && f.value.length > 0 && f.value.length <= 50) {
+      sqlWhere.push(`${dbCol} IN (${f.value.map(() => "?").join(",")})`);
+      for (const v of f.value) binds.push(String(v));
+    } else {
+      remaining.push(f);
+    }
+  }
+
+  if (sqlWhere.length === 0) return null; // fallback if no indexed filter present
+  const whereClause = " WHERE " + sqlWhere.join(" AND ");
+
+  if (countOnly && remaining.length === 0) {
+    const cRow = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM attendance_idx${whereClause}`).bind(...binds).first();
+    return { count: cRow ? Number(cRow.cnt || 0) : 0 };
+  }
+
+  const rows = await env.DB.prepare(`SELECT id, data FROM attendance_idx${whereClause}`).bind(...binds).all();
+  const matched = [];
+  for (const r of rows.results || []) {
+    const parsed = JSON.parse(r.data);
+    let ok = true;
+    for (const f of remaining) {
+      if (!matchesFilter(r.id, parsed, f)) { ok = false; break; }
+    }
+    if (ok) matched.push({ id: r.id, data: parsed });
+  }
+  return countOnly ? { count: matched.length } : { docs: matched };
+}
+
 function canReadCol(user, col, isSingleGet) {
   return Boolean(user && !user.isAnonymous && ["admin", "doctor", "ta"].includes(user.role));
 }
@@ -763,6 +837,7 @@ export default {
           sessionId,
           pin,
           pulse,
+          pinSecret: secRow.pin_secret,
           geoEnforced: Number(secRow.geo_enforced) === 1,
           pinWindowMs: pinWin,
           pulseWindowMs: pulseWin,
@@ -1023,9 +1098,14 @@ export default {
           recordedAt: makeTimestampObj(nowMs),
         };
 
-        await env.DB.prepare("INSERT INTO docs (col, id, data, updated_at) VALUES ('attendance_records', ?, ?, ?)")
-          .bind(recId, JSON.stringify(recordObj), nowMs)
-          .run();
+        await ensureAttendanceIdx(env);
+        const recJson = JSON.stringify(recordObj);
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO docs (col, id, data, updated_at) VALUES ('attendance_records', ?, ?, ?)")
+            .bind(recId, recJson, nowMs),
+          env.DB.prepare("INSERT OR REPLACE INTO attendance_idx (id, session_id, course_id, student_id, data, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+            .bind(recId, targetSessionId, String(sessData.courseId || ""), cleanSid, recJson, nowMs)
+        ]);
 
         if (suspiciousFlag) {
           const alertId = `alert_${targetSessionId}_${cleanSid}`;
@@ -1049,6 +1129,10 @@ export default {
         return jsonRes({
           ok: true,
           recordId: recId,
+          sessionId: targetSessionId,
+          courseId: String(sessData.courseId || ""),
+          courseName: String(sessData.courseName || ""),
+          recordedAtMs: nowMs,
           studentName: stdData.name || cleanSid,
           suspiciousFlag,
           distanceMeters,
@@ -1224,7 +1308,7 @@ export default {
         const { col, id } = await request.json();
         if (!canReadCol(user, col, true)) return jsonRes({ error: "Missing or insufficient permissions." }, 403);
         const row = await env.DB.prepare("SELECT id, data FROM docs WHERE col = ? AND id = ?").bind(String(col), String(id)).first();
-        await trackStaffActivity(env, user, "POLL_READ", col, "", { reads: 1 }, request);
+        // MUC_ENDURANCE_V10: Skip D1 write logging on read polls to protect daily write quota
         if (!row) return jsonRes({ exists: false, id: String(id), data: null });
         return jsonRes({ exists: true, id: row.id, data: JSON.parse(row.data) });
       }
@@ -1242,6 +1326,11 @@ export default {
           return jsonRes({ count: cRow ? cRow.cnt : 0 });
         }
 
+        if (String(col) === "attendance_records" && Array.isArray(filters) && filters.length > 0) {
+          const fastRes = await queryAttendanceIdxFast(env, filters, countOnly);
+          if (fastRes) return jsonRes(fastRes);
+        }
+
         const rows = await env.DB.prepare("SELECT id, data FROM docs WHERE col = ?").bind(String(col)).all();
         const matched = [];
         for (const r of rows.results || []) {
@@ -1256,7 +1345,6 @@ export default {
           if (ok) matched.push({ id: r.id, data: parsed });
         }
 
-        await trackStaffActivity(env, user, "POLL_READ", col, "", { reads: Math.max(1, matched.length) }, request);
         if (countOnly) return jsonRes({ count: matched.length });
         return jsonRes({ docs: matched });
       }
@@ -1274,22 +1362,40 @@ export default {
           const id = String(op.id || randomHex(10));
           if (!canWriteCol(user, col)) return jsonRes({ error: `Permission denied for ${col}` }, 403);
 
+          if (col === "attendance_records") await ensureAttendanceIdx(env);
           if (op.type === "delete") {
             stmts.push(env.DB.prepare("DELETE FROM docs WHERE col = ? AND id = ?").bind(col, id));
+            if (col === "attendance_records") {
+              stmts.push(env.DB.prepare("DELETE FROM attendance_idx WHERE id = ?").bind(id));
+            }
           } else if (op.type === "set" && !op.merge) {
             const cleanData = deepMergeDoc({}, op.data || {}, nowMs);
+            const cleanJson = JSON.stringify(cleanData);
             stmts.push(
               env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES (?, ?, ?, ?)")
-                .bind(col, id, JSON.stringify(cleanData), nowMs)
+                .bind(col, id, cleanJson, nowMs)
             );
+            if (col === "attendance_records") {
+              stmts.push(
+                env.DB.prepare("INSERT OR REPLACE INTO attendance_idx (id, session_id, course_id, student_id, data, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+                  .bind(id, String(cleanData.sessionId || ""), String(cleanData.courseId || ""), String(cleanData.studentId || cleanData.student_id || ""), cleanJson, nowMs)
+              );
+            }
           } else {
             const existing = await env.DB.prepare("SELECT data FROM docs WHERE col = ? AND id = ?").bind(col, id).first();
             const baseObj = existing ? JSON.parse(existing.data) : {};
             const merged = deepMergeDoc(baseObj, op.data || {}, nowMs);
+            const mergedJson = JSON.stringify(merged);
             stmts.push(
               env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES (?, ?, ?, ?)")
-                .bind(col, id, JSON.stringify(merged), nowMs)
+                .bind(col, id, mergedJson, nowMs)
             );
+            if (col === "attendance_records") {
+              stmts.push(
+                env.DB.prepare("INSERT OR REPLACE INTO attendance_idx (id, session_id, course_id, student_id, data, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+                  .bind(id, String(merged.sessionId || ""), String(merged.courseId || ""), String(merged.studentId || merged.student_id || ""), mergedJson, nowMs)
+              );
+            }
           }
         }
 

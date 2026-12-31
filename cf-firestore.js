@@ -323,7 +323,10 @@ export function onSnapshot(target, arg2, arg3, arg4) {
     }
   };
 
+  // MUC_ENDURANCE_V10: 10s polling (70% fewer D1 reads) + instant refresh on tab focus
   poll();
-  const timer = setInterval(poll, 3000);
-  return () => { active = false; clearInterval(timer); };
+  const timer = setInterval(poll, 10000);
+  const onVis = () => { if (!document.hidden && active) poll(); };
+  document.addEventListener("visibilitychange", onVis);
+  return () => { active = false; clearInterval(timer); document.removeEventListener("visibilitychange", onVis); };
 }
