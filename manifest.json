@@ -11,31 +11,31 @@
   "theme_color": "#7A0C16",
   "icons": [
     {
-      "src": "MUC.png",
+      "src": "./assets/images/MUC.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "MUC.png",
+      "src": "./assets/images/MUC.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "MUC.png",
+      "src": "./assets/images/MUC.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "MUC.png",
+      "src": "./assets/images/MUC.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "logo.jpg",
+      "src": "./assets/images/logo.jpg",
       "sizes": "512x512",
       "type": "image/jpeg",
       "purpose": "any"

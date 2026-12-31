@@ -4085,7 +4085,7 @@ function generateOfficialWarningLetter() {
 	                
 	                <!-- الشمال: جامعة مايو بالقاهرة -->
 	                <div style="display:flex; align-items:center; gap:8px; width:30%;">
-	                    <img src="MUC.png" alt="MUC Logo" style="height:50px; object-fit:contain;">
+	                    <img src="./assets/images/MUC.png" alt="MUC Logo" style="height:50px; object-fit:contain;">
 	                    <div style="display:flex; flex-direction:column; text-align:left; line-height:1.05; color:#7A0C16; font-family:'Times New Roman', serif;">
 	                        <span style="font-size:11px; font-weight:700; letter-spacing:1px;">MAY</span>
 	                        <strong style="font-size:14px; font-weight:900;">UNIVERSITY</strong>

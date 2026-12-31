@@ -3,29 +3,29 @@
  * May University in Cairo (MUC)
  */
 
-const CACHE_NAME = "muc-csai-v14.8";
+const CACHE_NAME = "muc-csai-v15.0";
 
 // جميع ملفات النظام بدون استثناء لضمان تشغيل الأوفلاين 100%  
 const ASSETS_TO_CACHE = [
     "./",
     "./index.html",
-    "./style.css",
-    "./script.js",
-    "./firebase.js",
-    "./config.js",
-    "./course-mgmt.js",
-    "./offline-qr-engine.js",
-    "./logo.jpg",
+    "./assets/css/style.css",
+    "./js/script.js",
+    "./js/firebase.js",
+    "./js/config.js",
+    "./js/course-mgmt.js",
+    "./js/offline-qr-engine.js",
+    "./assets/images/logo.jpg",
     "./manifest.json",
-    "./MUC.png",
-    "./may.jpg",
-    "./cf-app.js",
-    "./cf-auth.js",
-    "./cf-firestore.js",
-    "./csai-anticheat.js",
-    "./csai-doctor-lms.js",
-    "./csai-export-guard.js",
-    "./csai-admin-monitor.js",
+    "./assets/images/MUC.png",
+    "./assets/images/may.jpg",
+    "./js/cf-app.js",
+    "./js/cf-auth.js",
+    "./js/cf-firestore.js",
+    "./js/csai-anticheat.js",
+    "./js/csai-doctor-lms.js",
+    "./js/csai-export-guard.js",
+    "./js/csai-admin-monitor.js",
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css",
     "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
     "https://cdn.jsdelivr.net/npm/chart.js",

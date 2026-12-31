@@ -3988,7 +3988,7 @@ export function printOfficialDisciplinaryLetter(student, course, targetWarningTy
                 </div>
 
                 <div style="border:1.5px solid #000; padding:4px 10px; display:inline-flex; align-items:center; gap:10px; direction:ltr;">
-                    <img src="MUC.png" alt="MUC Logo" style="height:46px; object-fit:contain;">
+                    <img src="./assets/images/MUC.png" alt="MUC Logo" style="height:46px; object-fit:contain;">
                     <div style="text-align:left; font-family:'Times New Roman', serif; line-height:1.05; color:#7A0C16;">
                         <span style="font-size:11px; font-weight:700; letter-spacing:1px; display:block;">MAY</span>
                         <strong style="font-size:14px; font-weight:900; display:block;">UNIVERSITY</strong>
