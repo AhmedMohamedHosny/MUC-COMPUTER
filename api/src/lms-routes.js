@@ -785,21 +785,61 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
           };
         });
 
+      // MUC_GRADES_PENDING_V1: Return every course column for THIS student only (graded, pending soon, or absent)
       const gradeItems = [];
       const gDoc = gradesByCourse.get(cid);
       if (gDoc && Array.isArray(gDoc.columns)) {
         const stScores = (gDoc.scores && gDoc.scores[studentId]) || {};
         const hiddenQuizIds = new Set(quizzes.filter((q) => q.submission && !q.submission.showScore).map((q) => q.id));
         for (const col of gDoc.columns) {
-          if (col.quizId && hiddenQuizIds.has(col.quizId)) continue;
-          const val = stScores[col.id];
-          if (val !== undefined && val !== null && val !== "") {
+          if (!col || !col.id) continue;
+          if (col.quizId && hiddenQuizIds.has(col.quizId)) {
             gradeItems.push({
               label: col.title || col.id,
-              value: col.max ? `${val} / ${col.max}` : String(val),
+              value: "",
+              max: col.max ? Number(col.max) : null,
+              status: "pending",
+              quizId: col.quizId || "",
+            });
+            continue;
+          }
+          const rawVal = stScores[col.id];
+          const strVal = rawVal !== undefined && rawVal !== null ? String(rawVal).trim() : "";
+          if (strVal === "") {
+            gradeItems.push({
+              label: col.title || col.id,
+              value: "",
+              max: col.max ? Number(col.max) : null,
+              status: "pending",
+              quizId: col.quizId || "",
+            });
+          } else if (/^(absent|abs|غائب|غ)$/i.test(strVal)) {
+            gradeItems.push({
+              label: col.title || col.id,
+              value: "Absent",
+              max: col.max ? Number(col.max) : null,
+              status: "absent",
+              quizId: col.quizId || "",
+            });
+          } else {
+            gradeItems.push({
+              label: col.title || col.id,
+              value: col.max ? `${strVal} / ${col.max}` : strVal,
+              rawScore: strVal,
+              max: col.max ? Number(col.max) : null,
+              status: "graded",
               quizId: col.quizId || "",
             });
           }
+        }
+        const bonusNum = Number(stScores._bonus);
+        if (Number.isFinite(bonusNum) && bonusNum !== 0) {
+          gradeItems.push({
+            label: bonusNum > 0 ? "بونص / Bonus" : "خصم / Deduction",
+            value: bonusNum > 0 ? `+${bonusNum}` : String(bonusNum),
+            status: bonusNum > 0 ? "bonus" : "absent",
+            quizId: "",
+          });
         }
       }
 
