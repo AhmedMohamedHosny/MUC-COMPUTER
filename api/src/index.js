@@ -255,6 +255,86 @@ const RL_MAX_FAILS = 3;
 const RL_WINDOW_MS = 3 * 60 * 1000;
 const RL_LOCK_MS = 5 * 60 * 1000;
 
+
+// MUC_LOGIN_RL_V1: Brute-force protection (5 fails / 5 min -> 5 min lockout) + Staff Query Throttle
+const LOGIN_RL_MAX = 5;
+const LOGIN_RL_WIN_MS = 5 * 60 * 1000;
+const LOGIN_RL_LOCK_MS = 5 * 60 * 1000;
+const _staffQueryBuckets = new Map();
+
+function getClientIp(request) {
+  return String(
+    request.headers.get("cf-connecting-ip") ||
+    (request.headers.get("x-forwarded-for") || "").split(",")[0] ||
+    "unknown"
+  ).trim().slice(0, 64);
+}
+
+async function checkLoginThrottle(env, keys, nowMs) {
+  let maxLock = 0;
+  for (const k of keys) {
+    if (!k) continue;
+    try {
+      const row = await env.DB.prepare("SELECT locked_until FROM checkin_rate_limits WHERE key_id = ?").bind(k).first();
+      if (row && Number(row.locked_until) > maxLock) maxLock = Number(row.locked_until);
+    } catch {}
+  }
+  if (maxLock > nowMs) {
+    return { locked: true, retryAfterSec: Math.ceil((maxLock - nowMs) / 1000) };
+  }
+  return { locked: false, retryAfterSec: 0 };
+}
+
+async function recordLoginFailure(env, keys, nowMs) {
+  let remaining = LOGIN_RL_MAX;
+  let lockedSec = 0;
+  for (const k of keys) {
+    if (!k) continue;
+    try {
+      const row = await env.DB.prepare("SELECT fail_count, first_fail_at FROM checkin_rate_limits WHERE key_id = ?").bind(k).first();
+      let fails = 1;
+      let firstAt = nowMs;
+      if (row && (nowMs - Number(row.first_fail_at || 0)) <= LOGIN_RL_WIN_MS) {
+        fails = Number(row.fail_count || 0) + 1;
+        firstAt = Number(row.first_fail_at || nowMs);
+      }
+      if (fails >= LOGIN_RL_MAX) {
+        const lockTo = nowMs + LOGIN_RL_LOCK_MS;
+        await env.DB.prepare("INSERT OR REPLACE INTO checkin_rate_limits (key_id, fail_count, first_fail_at, locked_until) VALUES (?, 0, ?, ?)").bind(k, nowMs, lockTo).run();
+        remaining = 0;
+        lockedSec = Math.ceil(LOGIN_RL_LOCK_MS / 1000);
+      } else {
+        await env.DB.prepare("INSERT OR REPLACE INTO checkin_rate_limits (key_id, fail_count, first_fail_at, locked_until) VALUES (?, ?, ?, 0)").bind(k, fails, firstAt).run();
+        remaining = Math.min(remaining, LOGIN_RL_MAX - fails);
+      }
+    } catch {}
+  }
+  return { remaining, lockedSec };
+}
+
+async function clearLoginFailures(env, keys) {
+  for (const k of keys) {
+    if (!k) continue;
+    try {
+      await env.DB.prepare("DELETE FROM checkin_rate_limits WHERE key_id = ?").bind(k).run();
+    } catch {}
+  }
+}
+
+function checkStaffQueryBurst(user) {
+  if (!user || user.role === "admin") return false;
+  const uid = String(user.uid || user.email || "staff");
+  const now = Date.now();
+  const prev = _staffQueryBuckets.get(uid) || { count: 0, start: now };
+  if (now - prev.start > 60000) {
+    _staffQueryBuckets.set(uid, { count: 1, start: now });
+    return false;
+  }
+  prev.count += 1;
+  _staffQueryBuckets.set(uid, prev);
+  return prev.count > 75;
+}
+
 async function checkRateLimit(env, sid, dev, nowMs) {
   const keys = [];
   if (sid) keys.push("sid:" + sid);
@@ -430,7 +510,10 @@ export default {
         const nowMs = Date.now();
         const adminUid = "admin_" + randomHex(8);
         const adminEmail = "csai.dean.admin@muc.edu.eg";
-        const adminPass = "MucCsai@2026#94X!";
+        const adminPass = String(env.BOOTSTRAP_ADMIN_PASSWORD || "").trim();
+        if (!adminPass || adminPass.length < 10) {
+          return jsonRes({ error: "BOOTSTRAP_ADMIN_PASSWORD secret is not set on server." }, 500);
+        }
         const passHash = await hashPassword(adminPass);
 
         await env.DB.batch([
@@ -466,10 +549,34 @@ export default {
       if (path === "/api/auth/login" && request.method === "POST") {
         const { email, password } = await request.json();
         const cleanEmail = String(email || "").trim().toLowerCase();
+        const ip = getClientIp(request);
+        const nowMs = Date.now();
+        const rlKeys = [cleanEmail ? "staff_em:" + cleanEmail : "", "staff_ip:" + ip];
+        const throttle = await checkLoginThrottle(env, rlKeys, nowMs);
+        if (throttle.locked) {
+          const m = Math.floor(throttle.retryAfterSec / 60);
+          const s = throttle.retryAfterSec % 60;
+          return jsonRes({
+            error: "auth/too-many-requests",
+            message: `تم إيقاف محاولات الدخول مؤقتاً لمدة ${m} دقيقة و ${s} ثانية بسبب تكرار كلمة المرور الخاطئة.`,
+            retryAfterSec: throttle.retryAfterSec
+          }, 429);
+        }
         const row = await env.DB.prepare("SELECT * FROM auth_users WHERE LOWER(email) = ?").bind(cleanEmail).first();
         if (!row || !(await verifyPassword(String(password || ""), row.password_hash))) {
-          return jsonRes({ error: "auth/invalid-credential", message: "البريد الإلكتروني أو كلمة المرور غير صحيحة." }, 401);
+          const f = await recordLoginFailure(env, rlKeys, nowMs);
+          if (f.lockedSec > 0) {
+            return jsonRes({
+              error: "auth/too-many-requests",
+              message: "تم تجاوز الحد المسموح للمحاولات الخاطئة (5 محاولات). تم إيقاف الدخول لمدة 5 دقائق لحماية الحساب."
+            }, 429);
+          }
+          return jsonRes({
+            error: "auth/invalid-credential",
+            message: `البريد الإلكتروني أو كلمة المرور غير صحيحة. (المحاولات المتبقية قبل الحظر المؤقت: ${f.remaining})`
+          }, 401);
         }
+        await clearLoginFailures(env, rlKeys);
         const role = SUPER_ADMIN_EMAILS.includes(cleanEmail) ? "admin" : row.role;
         const userPayload = { uid: row.uid, email: row.email, role, isAnonymous: false };
         const token = await signJwt(userPayload, jwtSecret);
@@ -1126,6 +1233,9 @@ export default {
         const user = await getAuthUser(request, env);
         const { col, filters = [], countOnly = false } = await request.json();
         if (!canReadCol(user, col, false)) return jsonRes({ error: "Missing or insufficient permissions." }, 403);
+        if (checkStaffQueryBurst(user)) {
+          return jsonRes({ error: "تم تجاوز معدل الاستعلامات المسموح (حماية للسيرفر). يرجى الانتظار دقيقة ثم المحاولة." }, 429);
+        }
 
         if (countOnly && filters.length === 0) {
           const cRow = await env.DB.prepare("SELECT COUNT(*) as cnt FROM docs WHERE col = ?").bind(String(col)).first();

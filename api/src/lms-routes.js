@@ -137,6 +137,73 @@ async function getStorageConfig(env) {
   };
 }
 
+
+// MUC_EXPORT_AND_LOGIN_GUARD_V1: Student Login Brute-Force + Doctor/TA Excel Export Cooldown & Daily Quota
+let _expGuardReady = false;
+async function ensureExportGuardTable(env) {
+  if (_expGuardReady) return;
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS staff_export_guard (uid TEXT PRIMARY KEY, day_key TEXT NOT NULL, day_count INTEGER NOT NULL DEFAULT 0, last_export_at INTEGER NOT NULL DEFAULT 0)"
+    ).run();
+  } catch (_) {}
+  _expGuardReady = true;
+}
+
+function _egClientIp(request) {
+  return String(
+    request.headers.get("cf-connecting-ip") ||
+    (request.headers.get("x-forwarded-for") || "").split(",")[0] ||
+    "unknown"
+  ).trim().slice(0, 64);
+}
+
+async function _stuLoginThrottleCheck(env, keys, nowMs) {
+  let maxLock = 0;
+  for (const k of keys) {
+    if (!k) continue;
+    try {
+      const row = await env.DB.prepare("SELECT locked_until FROM checkin_rate_limits WHERE key_id = ?").bind(k).first();
+      if (row && Number(row.locked_until) > maxLock) maxLock = Number(row.locked_until);
+    } catch {}
+  }
+  return maxLock > nowMs ? { locked: true, retryAfterSec: Math.ceil((maxLock - nowMs) / 1000) } : { locked: false, retryAfterSec: 0 };
+}
+
+async function _stuLoginRecordFail(env, keys, nowMs) {
+  const MAX = 5, WIN = 5 * 60 * 1000, LOCK = 5 * 60 * 1000;
+  let remaining = MAX;
+  let locked = false;
+  for (const k of keys) {
+    if (!k) continue;
+    try {
+      const row = await env.DB.prepare("SELECT fail_count, first_fail_at FROM checkin_rate_limits WHERE key_id = ?").bind(k).first();
+      let fails = 1;
+      let firstAt = nowMs;
+      if (row && (nowMs - Number(row.first_fail_at || 0)) <= WIN) {
+        fails = Number(row.fail_count || 0) + 1;
+        firstAt = Number(row.first_fail_at || nowMs);
+      }
+      if (fails >= MAX) {
+        await env.DB.prepare("INSERT OR REPLACE INTO checkin_rate_limits (key_id, fail_count, first_fail_at, locked_until) VALUES (?, 0, ?, ?)").bind(k, nowMs, nowMs + LOCK).run();
+        remaining = 0;
+        locked = true;
+      } else {
+        await env.DB.prepare("INSERT OR REPLACE INTO checkin_rate_limits (key_id, fail_count, first_fail_at, locked_until) VALUES (?, ?, ?, 0)").bind(k, fails, firstAt).run();
+        remaining = Math.min(remaining, MAX - fails);
+      }
+    } catch {}
+  }
+  return { remaining, locked };
+}
+
+async function _stuLoginClearFails(env, keys) {
+  for (const k of keys) {
+    if (!k) continue;
+    try { await env.DB.prepare("DELETE FROM checkin_rate_limits WHERE key_id = ?").bind(k).run(); } catch {}
+  }
+}
+
 let _pubColReady = false;
 async function ensurePublishAtColumn(env) { // MUC_SCHEDULED_RELEASE_V1
   if (_pubColReady) return;
@@ -154,6 +221,77 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
 
 
   // إدارة فك قفل الأجهزة (للأدمن والدكتور)
+  
+  // حارس تصدير الإكسيل والـ CSV (تقييد اللعب العشوائي: فترة تهدئة 60 ثانية + حد يومي 15 تصدير للدكتور/المعيد + تسجيل برقابة المشرف)
+  if (path === "/api/lms/staff/export-guard" && request.method === "POST") {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const body = await request.json().catch(() => ({}));
+    const exportType = String(body.type || "excel").slice(0, 60);
+    const courseLabel = String(body.course || "").slice(0, 120);
+
+    // المشرف العام (Super Admin) بدون قيود
+    if (caller.role === "admin") {
+      await trackStaffActivity(env, caller, "EXCEL_EXPORT", "exports", `تصدير (${exportType}) ${courseLabel}`, { reads: 1 }, request);
+      return jsonRes({ ok: true, unlimited: true, remainingToday: 999, cooldownSec: 0 });
+    }
+
+    await ensureExportGuardTable(env);
+    const COOLDOWN_MS = 60 * 1000;
+    const MAX_DAILY = 15;
+    const nowMs = Date.now();
+    // Egypt UTC+2 day key
+    const dayKey = new Date(nowMs + 2 * 3600 * 1000).toISOString().slice(0, 10);
+    const uid = String(caller.uid || caller.email || "staff");
+
+    const row = await env.DB.prepare("SELECT day_key, day_count, last_export_at FROM staff_export_guard WHERE uid = ?").bind(uid).first().catch(() => null);
+    const sameDay = row && row.day_key === dayKey;
+    const curCount = sameDay ? Number(row.day_count || 0) : 0;
+    const lastAt = row ? Number(row.last_export_at || 0) : 0;
+
+    if (lastAt > 0 && (nowMs - lastAt) < COOLDOWN_MS) {
+      const waitSec = Math.ceil((COOLDOWN_MS - (nowMs - lastAt)) / 1000);
+      return jsonRes({
+        error: `يرجى الانتظار ${waitSec} ثانية قبل التصدير التالي لمنع تكرار الضغط واللعب في الشيتات.`,
+        code: "EXPORT_COOLDOWN",
+        waitSec,
+        remainingToday: Math.max(0, MAX_DAILY - curCount)
+      }, 429);
+    }
+
+    if (curCount >= MAX_DAILY) {
+      await trackStaffActivity(env, caller, "EXPORT_LIMIT_HIT", "exports", `تجاوز الحد اليومي للتصدير (${MAX_DAILY}) — ${exportType}`, { reads: 1 }, request);
+      return jsonRes({
+        error: `وصلت للحد الأقصى المسموح للتصدير اليومي (${MAX_DAILY} شيت في اليوم). تتجدد الحصة تلقائياً غداً أو تواصل مع المشرف.`,
+        code: "EXPORT_DAILY_LIMIT",
+        remainingToday: 0
+      }, 429);
+    }
+
+    const nextCount = curCount + 1;
+    await env.DB.prepare(
+      "INSERT INTO staff_export_guard (uid, day_key, day_count, last_export_at) VALUES (?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET day_key = excluded.day_key, day_count = excluded.day_count, last_export_at = excluded.last_export_at"
+    ).bind(uid, dayKey, nextCount, nowMs).run();
+
+    await trackStaffActivity(
+      env,
+      caller,
+      "EXCEL_EXPORT",
+      "exports",
+      `تصدير شيت (${exportType}) ${courseLabel} [${nextCount}/${MAX_DAILY} اليوم]`,
+      { reads: 1 },
+      request
+    );
+
+    return jsonRes({
+      ok: true,
+      countToday: nextCount,
+      maxDaily: MAX_DAILY,
+      remainingToday: MAX_DAILY - nextCount,
+      cooldownSec: 60
+    });
+  }
+
   if (path === "/api/lms/device-locks" && request.method === "GET") {
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);

@@ -3,7 +3,7 @@
  * Cloudflare Workers + D1 Production Configuration
  */
 export const CONFIG = {
-  apiBaseUrl: "https://muc-csai-api.ahmedmohamedhosny100.workers.dev",
+  apiBaseUrl: "",
   firebaseConfig: { projectId: "muc-csai-cloudflare" },
   faculty: {
     nameAr: "كلية الحاسبات والذكاء الاصطناعي",

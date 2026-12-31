@@ -3,7 +3,7 @@
  * May University in Cairo (MUC)
  */
 
-const CACHE_NAME = "muc-csai-v14.4";
+const CACHE_NAME = "muc-csai-v14.6";
 
 // جميع ملفات النظام بدون استثناء لضمان تشغيل الأوفلاين 100%  
 const ASSETS_TO_CACHE = [
@@ -24,6 +24,7 @@ const ASSETS_TO_CACHE = [
     "./cf-firestore.js",
     "./csai-anticheat.js",
     "./csai-doctor-lms.js",
+    "./csai-export-guard.js",
     "./csai-admin-monitor.js",
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css",
     "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
@@ -68,7 +69,7 @@ self.addEventListener("fetch", (e) => {
                           url.includes("identitytoolkit.googleapis.com") || 
                           url.includes("securetoken.googleapis.com");
 
-    if (isFirebaseApi || e.request.method !== "GET") {
+    if (isFirebaseApi || url.includes("/api/") || url.includes("workers.dev") || e.request.method !== "GET") {
         return;
     }
 
