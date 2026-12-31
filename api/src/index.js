@@ -541,6 +541,160 @@ async function queryAttendanceIdxFast(env, filters, countOnly) {
   return countOnly ? { count: matched.length } : { docs: matched };
 }
 
+
+// =========================================================
+// MUC_ISOLATION_AND_OFFLINE_V154: Staff Course Isolation + Full Offline QR Attendance Engine
+// =========================================================
+async function getAllowedCourseIdsForStaff(env, user) {
+  if (!user || user.isAnonymous) return new Set();
+  if (user.role === "admin") return "ALL";
+  const uid = String(user.uid || "");
+  const emailLow = String(user.email || "").toLowerCase();
+  const [coursesRes, docRow] = await Promise.all([
+    env.DB.prepare("SELECT id, data FROM docs WHERE col = 'courses'").all(),
+    uid ? env.DB.prepare("SELECT data FROM docs WHERE col = 'doctors' AND id = ?").bind(uid).first().catch(() => null) : Promise.resolve(null),
+  ]);
+  const allowed = new Set();
+  if (docRow && docRow.data) {
+    try {
+      const d = JSON.parse(docRow.data);
+      if (Array.isArray(d.courses)) d.courses.forEach((c) => allowed.add(String(c)));
+    } catch {}
+  }
+  for (const r of coursesRes.results || []) {
+    try {
+      const c = JSON.parse(r.data || "{}");
+      const cid = String(r.id);
+      const isDoc = String(c.doctorId || "") === uid || String(c.doctorEmail || "").toLowerCase() === emailLow;
+      const isTa = Array.isArray(c.tas) && c.tas.some((t) => String(t.uid || t.id || "") === uid || String(t.email || "").toLowerCase() === emailLow);
+      const isGroupTa = c.groupTAs && typeof c.groupTAs === "object" && Object.values(c.groupTAs).some((v) => String(v || "").toLowerCase() === emailLow || String(v || "") === uid);
+      if (isDoc || isTa || isGroupTa) allowed.add(cid);
+    } catch {}
+  }
+  return allowed;
+}
+
+async function assertWriteAllowed(env, user, op, allowedCourses) {
+  if (!user || user.isAnonymous) return "Unauthorized";
+  if (user.role === "admin" || allowedCourses === "ALL") return null;
+
+  const col = String(op.col || "");
+  const id = String(op.id || "");
+  const data = op.data || {};
+
+  if (["lms_settings", "meta", "geo_exemptions"].includes(col)) {
+    return `Admin only: cannot modify ${col}`;
+  }
+  if (col === "doctors") {
+    if (op.type === "delete") return "Admin only: cannot delete staff accounts";
+    if (id === String(user.uid || "")) {
+      if (data.role && data.role !== user.role) return "Cannot escalate role";
+      return null;
+    }
+    const existing = await env.DB.prepare("SELECT data FROM docs WHERE col = 'doctors' AND id = ?").bind(id).first();
+    if (existing) {
+      const exObj = JSON.parse(existing.data || "{}");
+      if (exObj.role && exObj.role !== "ta") return "Cannot modify another doctor or admin account";
+    }
+    if (data.role && data.role !== "ta") return "Doctors can only manage TA profiles";
+    return null;
+  }
+  if (col === "students") {
+    if (op.type === "delete") return "Admin only: cannot delete students";
+    return null;
+  }
+  if (col === "courses") {
+    if (op.type === "delete") return "Admin only: cannot delete courses";
+    if (allowedCourses.has(id)) return null;
+    const existing = await env.DB.prepare("SELECT id FROM docs WHERE col = 'courses' AND id = ?").bind(id).first();
+    if (!existing && user.role === "doctor" && String(data.doctorId || "") === String(user.uid || "")) {
+      allowedCourses.add(id);
+      return null;
+    }
+    return "Access denied: you can only modify your own assigned courses";
+  }
+  if (col === "course_grades") {
+    if (!allowedCourses.has(id)) return "Access denied: cannot modify grades of another doctor's course";
+    return null;
+  }
+  if (col === "attendance_sessions" || col === "attendance_records") {
+    let targetCourseId = String(data.courseId || "");
+    if (!targetCourseId) {
+      const ex = await env.DB.prepare("SELECT data FROM docs WHERE col = ? AND id = ?").bind(col, id).first();
+      if (ex && ex.data) {
+        try { targetCourseId = String(JSON.parse(ex.data).courseId || ""); } catch {}
+      }
+    }
+    if (targetCourseId && !allowedCourses.has(targetCourseId)) {
+      return "Access denied: cannot modify attendance of another doctor's course";
+    }
+  }
+  return null;
+}
+
+let _offAttReady = false;
+async function ensureOfflineAttTables(env) {
+  if (_offAttReady) return;
+  try {
+    await env.DB.batch([
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS offline_session_secrets (session_id TEXT PRIMARY KEY, course_id TEXT NOT NULL, course_name TEXT DEFAULT '', course_code TEXT DEFAULT '', lecture_number INTEGER NOT NULL DEFAULT 1, secret TEXT NOT NULL, started_at INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS offline_pending_tickets (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, course_id TEXT NOT NULL, student_id TEXT NOT NULL, device_id TEXT NOT NULL, device_name TEXT DEFAULT '', token TEXT NOT NULL, lec INTEGER NOT NULL DEFAULT 1, scanned_at INTEGER NOT NULL, lat REAL, lng REAL, created_at INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_off_tkt_sess ON offline_pending_tickets(session_id)")
+    ]);
+  } catch (_) {}
+  _offAttReady = true;
+}
+
+async function computeOfflineQrHex(secret, text) {
+  const bytes = await hmacSha256(secret, text);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").substring(0, 16);
+}
+
+async function verifyOfflineQrToken(secret, sessionId, lec, token, scannedAtMs) {
+  const cleanTok = String(token || "").trim().toLowerCase();
+  if (!secret || !cleanTok) return false;
+  const baseSlot = Math.floor(Number(scannedAtMs || Date.now()) / 10000);
+  for (let delta = -4; delta <= 4; delta++) {
+    const expected = await computeOfflineQrHex(secret, `${sessionId}_${baseSlot + delta}_${lec}`);
+    if (expected === cleanTok) return true;
+  }
+  return false;
+}
+
+async function finalizeOfflineTicket(env, secRow, tkt) {
+  const valid = await verifyOfflineQrToken(secRow.secret, tkt.session_id, tkt.lec || secRow.lecture_number || 1, tkt.token, tkt.scanned_at);
+  if (!valid) return { ok: false, reason: "INVALID_TOKEN" };
+
+  const cleanSid = String(tkt.student_id || "").trim();
+  const recId = `${tkt.session_id}_${cleanSid}`;
+  const existingRec = await env.DB.prepare("SELECT id FROM docs WHERE col = 'attendance_records' AND id = ?").bind(recId).first();
+  if (existingRec) return { ok: true, alreadyRecorded: true, recordId: recId };
+
+  const stdRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'students' AND id = ?").bind(cleanSid).first();
+  const stdData = stdRow ? JSON.parse(stdRow.data || "{}") : {};
+  const recTime = Number(tkt.scanned_at) || Date.now();
+  const recordObj = {
+    studentId: cleanSid,
+    studentName: stdData.name || cleanSid,
+    courseId: secRow.course_id || tkt.course_id || "",
+    courseName: secRow.course_name || "",
+    sessionId: tkt.session_id,
+    status: "Present",
+    method: "OFFLINE_QR",
+    deviceId: tkt.device_id || "",
+    deviceName: tkt.device_name || "",
+    recordedAt: makeTimestampObj(recTime),
+  };
+
+  await ensureAttendanceIdx(env);
+  const recJson = JSON.stringify(recordObj);
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES ('attendance_records', ?, ?, ?)").bind(recId, recJson, recTime),
+    env.DB.prepare("INSERT OR REPLACE INTO attendance_idx (id, session_id, course_id, student_id, data, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(recId, tkt.session_id, recordObj.courseId, cleanSid, recJson, recTime)
+  ]);
+  return { ok: true, recordId: recId, courseId: recordObj.courseId, courseName: recordObj.courseName, recordedAtMs: recTime };
+}
+
 function canReadCol(user, col, isSingleGet) {
   return Boolean(user && !user.isAnonymous && ["admin", "doctor", "ta"].includes(user.role));
 }
@@ -1146,6 +1300,119 @@ export default {
       }
 
       
+
+      // 6.1 Register Doctor's Offline Session Secret + Auto-Settle Pending Student Offline Tickets
+      if (path === "/api/attendance/offline-session/register" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "doctor", "ta"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const sessionId = String(body.sessionId || "").trim();
+        const courseId = String(body.courseId || "").trim();
+        const secret = String(body.secret || "").trim();
+        const lectureNumber = Math.max(1, Number(body.lectureNumber) || 1);
+        const startedAt = Number(body.startedAt) || Date.now();
+        if (!sessionId || !courseId || !secret) return jsonRes({ error: "Missing sessionId, courseId, or secret" }, 400);
+
+        const allowed = await getAllowedCourseIdsForStaff(env, caller);
+        if (allowed !== "ALL" && !allowed.has(courseId)) {
+          return jsonRes({ error: "Access denied: course not assigned to your account." }, 403);
+        }
+
+        await ensureOfflineAttTables(env);
+        const nowMs = Date.now();
+        await env.DB.prepare(
+          "INSERT OR REPLACE INTO offline_session_secrets (session_id, course_id, course_name, course_code, lecture_number, secret, started_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(sessionId, courseId, String(body.courseName || ""), String(body.courseCode || ""), lectureNumber, secret, startedAt, nowMs).run();
+
+        const pendingRes = await env.DB.prepare("SELECT * FROM offline_pending_tickets WHERE session_id = ?").bind(sessionId).all();
+        const secRow = { session_id: sessionId, course_id: courseId, course_name: String(body.courseName || ""), lecture_number: lectureNumber, secret };
+        let settled = 0;
+        for (const tkt of pendingRes.results || []) {
+          const r = await finalizeOfflineTicket(env, secRow, tkt);
+          if (r.ok) settled++;
+          await env.DB.prepare("DELETE FROM offline_pending_tickets WHERE id = ?").bind(tkt.id).run();
+        }
+        return jsonRes({ ok: true, sessionId, settledTickets: settled });
+      }
+
+      // 6.2 Redeem Student Offline QR Ticket (Works whether student or doctor reconnects first!)
+      if (path === "/api/attendance/offline-redeem" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const studentId = String(body.studentId || "").trim();
+        const deviceId = String(body.deviceId || "").trim();
+        const deviceName = String(body.deviceName || request.headers.get("User-Agent") || "").slice(0, 120);
+        const sessionId = String(body.sessionId || "").trim();
+        const courseId = String(body.courseId || "").trim();
+        const token = String(body.token || "").trim();
+        const lec = Math.max(1, Number(body.lec) || 1);
+        const scannedAt = Number(body.scannedAt) || Date.now();
+
+        if (!studentId || !sessionId || !token) {
+          return jsonRes({ error: "بيانات تذكرة الحضور الأوفلاين غير مكتملة." }, 400);
+        }
+
+        if (deviceId) {
+          const [lockStu, lockDev] = await Promise.all([
+            env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE student_id = ?").bind(studentId).first(),
+            env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE device_id = ?").bind(deviceId).first()
+          ]);
+          if (lockStu && lockStu.device_id !== deviceId) {
+            return jsonRes({ error: "هذا الرقم الجامعي مقفول على جهاز آخر ولا يمكن اعتماد الحضور الأوفلاين من هذا الموبايل." }, 403);
+          }
+          if (lockDev && lockDev.student_id !== studentId) {
+            return jsonRes({ error: "هذا الجهاز مربوط برقم جامعي آخر (" + lockDev.student_id + ")." }, 403);
+          }
+          if (!lockStu && !lockDev) {
+            await env.DB.prepare("INSERT OR IGNORE INTO student_device_locks (student_id, device_id, device_name, bound_at) VALUES (?, ?, ?, ?)").bind(studentId, deviceId, deviceName, Date.now()).run().catch(() => {});
+          }
+        }
+
+        await ensureOfflineAttTables(env);
+        const secRow = await env.DB.prepare("SELECT * FROM offline_session_secrets WHERE session_id = ?").bind(sessionId).first();
+        if (secRow) {
+          const res = await finalizeOfflineTicket(env, secRow, {
+            session_id: sessionId,
+            course_id: courseId || secRow.course_id,
+            student_id: studentId,
+            device_id: deviceId,
+            device_name: deviceName,
+            token,
+            lec,
+            scanned_at: scannedAt
+          });
+          if (!res.ok) {
+            return jsonRes({ error: "رمز الباركود الأوفلاين غير صالح أو منتهي الصلاحية." }, 400);
+          }
+          return jsonRes({
+            ok: true,
+            status: "recorded",
+            alreadyRecorded: Boolean(res.alreadyRecorded),
+            recordId: res.recordId,
+            sessionId,
+            courseId: res.courseId || courseId,
+            courseName: res.courseName || secRow.course_name || "",
+            recordedAtMs: res.recordedAtMs || scannedAt,
+            message: res.alreadyRecorded ? "تم تسجيل حضورك مسبقاً في هذه المحاضرة." : "تم اعتماد حضورك الأوفلاين بنجاح!"
+          });
+        }
+
+        const tktId = `${sessionId}_${studentId}`;
+        await env.DB.prepare(
+          "INSERT OR REPLACE INTO offline_pending_tickets (id, session_id, course_id, student_id, device_id, device_name, token, lec, scanned_at, lat, lng, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tktId, sessionId, courseId, studentId, deviceId, deviceName, token, lec, scannedAt, Number(body.lat) || null, Number(body.lng) || null, Date.now()).run();
+
+        return jsonRes({
+          ok: true,
+          status: "queued_for_doctor",
+          sessionId,
+          courseId,
+          recordedAtMs: scannedAt,
+          message: "تم رفع تذكرة حضورك الأوفلاين! سيُعتمد الحضور تلقائياً فور اتصال جهاز الدكتور بالإنترنت."
+        });
+      }
+
       // 6.5 Admin Staff & Cloudflare D1 Live Monitor
       if (path === "/api/admin/monitor" && request.method === "GET") {
         const caller = await getAuthUser(request, env);
@@ -1362,11 +1629,14 @@ export default {
 
         const nowMs = Date.now();
         const stmts = [];
+        const allowedCourses = await getAllowedCourseIdsForStaff(env, user);
 
         for (const op of ops) {
           const col = String(op.col || "");
           const id = String(op.id || randomHex(10));
           if (!canWriteCol(user, col)) return jsonRes({ error: `Permission denied for ${col}` }, 403);
+          const denyReason = await assertWriteAllowed(env, user, op, allowedCourses);
+          if (denyReason) return jsonRes({ error: denyReason }, 403);
 
           if (col === "attendance_records") await ensureAttendanceIdx(env);
           if (op.type === "delete") {

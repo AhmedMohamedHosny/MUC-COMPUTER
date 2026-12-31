@@ -9336,6 +9336,26 @@ async function syncOfflineQueue() {
 	                        semester: CONFIG.semester.name
 	                    }, { merge: true });
 
+	                    // 1.5 تسجيل المفتاح السري لجلسة الأوفلاين على السيرفر واعتماد تذاكر الطلاب المنتظرة تلقائياً
+	                    if (session.offlineSecret) {
+	                        try {
+	                            const jwt = localStorage.getItem("muc_csai_jwt") || sessionStorage.getItem("muc_csai_jwt") || "";
+	                            await fetch(`${CONFIG.apiBaseUrl}/api/attendance/offline-session/register`, {
+	                                method: "POST",
+	                                headers: { "Content-Type": "application/json", ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}) },
+	                                body: JSON.stringify({
+	                                    sessionId: session.id,
+	                                    courseId: session.courseId,
+	                                    courseName: session.courseName || "",
+	                                    courseCode: session.courseCode || "",
+	                                    lectureNumber: Number(session.lectureNumber) || 1,
+	                                    secret: session.offlineSecret,
+	                                    startedAt: Number(session.startedAt) || Date.now()
+	                                })
+	                            });
+	                        } catch (_) {}
+	                    }
+
 	                    // 2. تسجيل كل كود PIN في جدول attendance_pins ليلتقطه هاتف الطالب فوراً
 	                    for (const pinVal of pinsList) {
 	                        await setDoc(doc(db, "attendance_pins", String(pinVal)), {

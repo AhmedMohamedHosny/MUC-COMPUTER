@@ -253,6 +253,7 @@ class MasterOfflineProjector {
 
         const queuePayload = {
             id: this.sessionId,
+            offlineSecret: this.secretKey,
             courseId: course.id,
             courseName: course.courseName,
             courseCode: course.courseCode,

@@ -33,6 +33,31 @@ function parseJsonSafe(raw, fallback) {
   catch { return fallback; }
 }
 
+
+// MUC_LMS_ISOLATION_V154: Verify doctor/TA owns or is assigned to target course before ANY write/delete
+async function staffOwnsCourse(env, caller, courseId) {
+  if (!isStaff(caller)) return false;
+  if (caller.role === "admin") return true;
+  const cid = String(courseId || "").trim();
+  if (!cid) return false;
+  const uid = String(caller.uid || "");
+  const emailLow = String(caller.email || "").toLowerCase();
+  const [cRow, dRow] = await Promise.all([
+    env.DB.prepare("SELECT data FROM docs WHERE col = 'courses' AND id = ?").bind(cid).first(),
+    uid ? env.DB.prepare("SELECT data FROM docs WHERE col = 'doctors' AND id = ?").bind(uid).first().catch(() => null) : Promise.resolve(null),
+  ]);
+  if (dRow && dRow.data) {
+    const d = parseJsonSafe(dRow.data, {});
+    if (Array.isArray(d.courses) && d.courses.map(String).includes(cid)) return true;
+  }
+  if (!cRow || !cRow.data) return false;
+  const c = parseJsonSafe(cRow.data, {});
+  if (String(c.doctorId || "") === uid || String(c.doctorEmail || "").toLowerCase() === emailLow) return true;
+  if (Array.isArray(c.tas) && c.tas.some((t) => String(t.uid || t.id || "") === uid || String(t.email || "").toLowerCase() === emailLow)) return true;
+  if (c.groupTAs && typeof c.groupTAs === "object" && Object.values(c.groupTAs).some((v) => String(v || "").toLowerCase() === emailLow || String(v || "") === uid)) return true;
+  return false;
+}
+
 function isStaff(user) {
   return Boolean(user && !user.isAnonymous && ["admin", "doctor", "ta"].includes(user.role));
 }
@@ -355,6 +380,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     if (!courseId || !title || !msgBody) {
       return jsonRes({ error: "Course, title, and message body are required" }, 400);
     }
+    if (!(await staffOwnsCourse(env, caller, courseId))) return jsonRes({ error: "Access denied: not your course" }, 403);
 
     let docName = String(body.doctorName || "").trim();
     if (!docName) {
@@ -374,6 +400,8 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const id = decodeURIComponent(path.split("/")[4]).trim();
+    const annRow = await env.DB.prepare("SELECT course_id FROM course_announcements WHERE id = ?").bind(id).first();
+    if (annRow && !(await staffOwnsCourse(env, caller, annRow.course_id))) return jsonRes({ error: "Access denied: not your course" }, 403);
     await env.DB.prepare("DELETE FROM course_announcements WHERE id = ?").bind(id).run();
     return jsonRes({ ok: true });
   }
@@ -638,6 +666,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const courseId = String(body.courseId || "").trim();
     const title = String(body.title || "").trim();
     if (!courseId || !title) return jsonRes({ error: "Course and section title are required" }, 400);
+    if (!(await staffOwnsCourse(env, caller, courseId))) return jsonRes({ error: "Access denied: not your course" }, 403);
 
     const existing = await ensureCourseSections(env, courseId);
     const maxOrder = existing.reduce((m, s) => Math.max(m, Number(s.sort_order) || 0), 0);
@@ -688,7 +717,8 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const secId = decodeURIComponent(path.split("/")[4]);
-
+    const sRow = await env.DB.prepare("SELECT course_id FROM course_sections WHERE id = ?").bind(secId).first();
+    if (sRow && !(await staffOwnsCourse(env, caller, sRow.course_id))) return jsonRes({ error: "Access denied: not your course" }, 403);
     const mats = await env.DB.prepare("SELECT id, file_id FROM course_materials WHERE section_id = ?").bind(secId).all();
     const stmts = [
       env.DB.prepare("DELETE FROM course_materials WHERE section_id = ?").bind(secId),
@@ -1086,6 +1116,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     if (!courseId || !title || !fileUrl) {
       return jsonRes({ error: "Course, title, and file or URL are required" }, 400);
     }
+    if (!(await staffOwnsCourse(env, caller, courseId))) return jsonRes({ error: "Access denied: not your course" }, 403);
 
     const publishAt = Number(body.publishAt) > 0 ? Number(body.publishAt) : 0;
     const id = makeId("mat");
@@ -1125,7 +1156,8 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const id = decodeURIComponent(path.slice("/api/lms/materials/".length)).trim();
-    const row = await env.DB.prepare("SELECT file_id FROM course_materials WHERE id = ?").bind(id).first();
+    const row = await env.DB.prepare("SELECT file_id, course_id FROM course_materials WHERE id = ?").bind(id).first();
+    if (row && !(await staffOwnsCourse(env, caller, row.course_id))) return jsonRes({ error: "Access denied: not your course" }, 403);
     const stmts = [env.DB.prepare("DELETE FROM course_materials WHERE id = ?").bind(id)];
     if (row && row.file_id) {
       stmts.push(env.DB.prepare("DELETE FROM course_file_chunks WHERE file_id = ?").bind(row.file_id));
@@ -1194,6 +1226,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     if (!courseId || !title || questions.length === 0) {
       return jsonRes({ error: "Enter a quiz title and at least one question." }, 400);
     }
+    if (!(await staffOwnsCourse(env, caller, courseId))) return jsonRes({ error: "Access denied: not your course" }, 403);
 
     const normalizedQuestions = questions.map((q, idx) => ({
       id: String(q.id || `q_${idx + 1}`),
@@ -1288,6 +1321,8 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const quizId = decodeURIComponent(path.split("/")[4]);
+    const qRow = await env.DB.prepare("SELECT course_id FROM quizzes WHERE id = ?").bind(quizId).first();
+    if (qRow && !(await staffOwnsCourse(env, caller, qRow.course_id))) return jsonRes({ error: "Access denied: not your course" }, 403);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM quiz_attempts WHERE quiz_id = ?").bind(quizId),
       env.DB.prepare("DELETE FROM quiz_submissions WHERE quiz_id = ?").bind(quizId),
