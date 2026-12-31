@@ -3517,108 +3517,42 @@ function parsePhoneLabelFromUA(lockObj) {
 async function loadBoundDevices() {
     const tbody = document.querySelector("#table-bound-devices tbody");
     if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-sub);"><i class="fa-solid fa-spinner fa-spin"></i> جاري جلب الهواتف وتدقيق مواعيد الربط بالثانية...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-sub);"><i class="fa-solid fa-spinner fa-spin"></i> جاري جلب الهواتف المربوطة من قاعدة البيانات...</td></tr>`;
     }
     try {
-// جلب جدول الأجهزة فقط بدون سحب آلاف سجلات الحضور لتوفير 1500+ قراءة
-const snap = await getDocs(query(
-            collection(db, "attendance_devices"),
-            where(documentId(), ">=", "id_lock_"),
-            where(documentId(), "<", "id_lock_\uf8ff")
-        ));
-        const deviceFirstSeenMap = {};
-
-        allBoundDevicesList = snap.docs
-            .filter(d => d.id.startsWith("id_lock_"))
-            .map(d => {
-                const data = d.data() || {};
-                const sid = data.studentId || d.id.replace("id_lock_", "");
-                const stdMatch = cacheStudents.find(s => String(s.studentId) === String(sid));
-
-                let devices = [];
-                if (Array.isArray(data.devices) && data.devices.length > 0) {
-                    devices = data.devices.map((dev, idx) => ({
-                        deviceId: dev.deviceId || "--",
-                        deviceName: dev.deviceName || `هاتف ${idx + 1}`,
-                        screenInfo: dev.screenInfo || "",
-                        lockedAtISO: dev.lockedAtISO || (idx === 0 ? (data.firstLockedAtISO || data.lockedAtISO) : (data.secondLockedAtISO || data.lockedAtISO || ""))
-                    }));
-                } else {
-                    const rawDevName = String(data.deviceName || "");
-                    const rawScreen = String(data.screenInfo || "");
-
-                    let name1 = rawDevName;
-                    let name2 = "هاتف 2";
-
-                    if (rawDevName.includes(" + ")) {
-                        const parts = rawDevName.split(" + ");
-                        name1 = parts[0].trim();
-                        name2 = parts[1].trim();
-                    } else if (rawDevName.includes(" | ")) {
-                        const parts = rawDevName.split(" | ");
-                        name1 = parts[0].replace(/^[هاتف 1]\s*/, "").trim();
-                        name2 = (parts[1] || "").replace(/^[هاتف 2]\s*/, "").trim();
-                    }
-
-                    const id1 = data.deviceId || (Array.isArray(data.deviceIds) ? data.deviceIds[0] : "--");
-                    const id2 = data.secondDeviceId || (Array.isArray(data.deviceIds) && data.deviceIds.length > 1 ? data.deviceIds[1] : null);
-
-                    devices.push({
-                        deviceId: id1,
-                        deviceName: name1 || parsePhoneLabelFromUA(data),
-                        screenInfo: rawScreen,
-                        lockedAtISO: data.firstLockedAtISO || data.lockedAtISO || ""
-                    });
-
-                    if (id2 && id2 !== id1) {
-                        devices.push({
-                            deviceId: id2,
-                            deviceName: name2 || "هاتف 2",
-                            screenInfo: "",
-                            lockedAtISO: data.secondLockedAtISO || data.lockedAtISO || ""
-                        });
-                    }
-                }
-
-                // تدقيق وتصحيح وقت الهاتفين في حال تكرار التوقيت من الكود القديم
-                if (devices.length >= 2) {
-                    const t1 = devices[0].lockedAtISO;
-                    const t2 = devices[1].lockedAtISO;
-                    const dev1FirstSeen = deviceFirstSeenMap[devices[0].deviceId];
-                    const dev2FirstSeen = deviceFirstSeenMap[devices[1].deviceId];
-
-                    if (t1 === t2 || !devices[1].lockedAtISO) {
-                        if (dev1FirstSeen && dev2FirstSeen && dev1FirstSeen !== dev2FirstSeen) {
-                            devices[0].lockedAtISO = new Date(Math.min(dev1FirstSeen, dev2FirstSeen)).toISOString();
-                            devices[1].lockedAtISO = new Date(Math.max(dev1FirstSeen, dev2FirstSeen)).toISOString();
-                        } else if (dev1FirstSeen && (!dev2FirstSeen || dev1FirstSeen < new Date(t2).getTime())) {
-                            devices[0].lockedAtISO = new Date(dev1FirstSeen).toISOString();
-                        }
-                    }
-                }
-
-                return {
-                    docId: d.id,
-                    studentId: String(sid),
-                    studentName: data.studentName || (stdMatch ? stdMatch.name : "طالب مقيد"),
-                    devices: devices,
-                    lockedAt: data.lockedAt,
-                    lockedAtISO: data.lockedAtISO || ""
-                };
-            });
-
-        allBoundDevicesList.sort((a, b) => {
-            const tA = (a.lockedAt && a.lockedAt.seconds) ? a.lockedAt.seconds * 1000 : new Date(a.lockedAtISO || 0).getTime();
-            const tB = (b.lockedAt && b.lockedAt.seconds) ? b.lockedAt.seconds * 1000 : new Date(b.lockedAtISO || 0).getTime();
-            return tB - tA;
+        // MUC_D1_DEVICE_LOCKS_V153: Read real Cloudflare D1 student_device_locks table directly
+        const jwt = localStorage.getItem("muc_csai_jwt") || sessionStorage.getItem("muc_csai_jwt") || "";
+        const res = await fetch(`${CONFIG.apiBaseUrl}/api/lms/device-locks`, {
+            headers: jwt ? { Authorization: `Bearer ${jwt}` } : {}
         });
-// تحديث المستند المجمّع للأقفال ليقرأه جميع الدكاترة بقراءة واحدة فقط
-        setDoc(doc(db, "meta", "locks_bundle"), {
-            count: allBoundDevicesList.length,
-            updatedAt: serverTimestamp(),
-            updatedAtMs: Date.now(),
-            boundIds: allBoundDevicesList.map(x => x.studentId)
-        }).catch(() => {});
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(payload.error || "تعذر تحميل سجل الأجهزة");
+
+        const rows = Array.isArray(payload.locks) ? payload.locks : [];
+        allBoundDevicesList = rows.map((row) => {
+            const sid = String(row.student_id || "").trim();
+            const stdMatch = cacheStudents.find(s => String(s.studentId) === sid);
+            const rawUa = String(row.device_name || "").trim();
+            const prettyPhone = parsePhoneLabelFromUA({ deviceName: "", userAgent: rawUa });
+            const boundMs = Number(row.bound_at) || 0;
+            const iso = boundMs > 0 ? new Date(boundMs).toISOString() : "";
+
+            return {
+                docId: `id_lock_${sid}`,
+                studentId: sid,
+                studentName: (stdMatch && stdMatch.name) ? stdMatch.name : "طالب مقيد",
+                devices: [{
+                    deviceId: String(row.device_id || "--"),
+                    deviceName: prettyPhone || rawUa || "هاتف الطالب",
+                    screenInfo: "",
+                    lockedAtISO: iso
+                }],
+                lockedAt: null,
+                lockedAtISO: iso
+            };
+        });
+
+        allBoundDevicesList.sort((a, b) => new Date(b.lockedAtISO || 0).getTime() - new Date(a.lockedAtISO || 0).getTime());
         renderBoundDevicesTable();
     } catch (err) {
         if (tbody) {
@@ -3685,11 +3619,7 @@ function renderBoundDevicesTable() {
                 <span><i class="fa-solid fa-mobile-screen-button"></i> ${escapeHtml(dev2.deviceName)}</span>
                 ${dev2.screenInfo ? `<small style="opacity:0.75;">(${escapeHtml(dev2.screenInfo)})</small>` : ""}
             </div>
-        ` : `
-            <div style="border:1px dashed #CBD5E1; color:#94A3B8; padding:3px 8px; border-radius:6px; font-size:11px; font-weight:600; margin-top:4px; text-align:center;">
-                <i class="fa-solid fa-plus"></i> متاح هاتف ثانٍ للطالب
-            </div>
-        `;
+        ` : ``;
 
         const key1Html = `
             <div style="margin-bottom:${hasTwo ? '6px' : '0'}; display:flex; align-items:center; justify-content:center; gap:4px;">
@@ -3733,9 +3663,7 @@ function renderBoundDevicesTable() {
             </button>
         `;
 
-        const studentStatusBadge = hasTwo
-            ? `<span class="tag" style="background:#DCFCE7; color:#15803D; font-weight:800; display:block; width:fit-content; margin-top:4px;"><i class="fa-solid fa-shield-halved"></i> هاتفان مربوطان (2/2)</span>`
-            : `<span class="tag" style="background:#EFF6FF; color:#1E40AF; font-weight:800; display:block; width:fit-content; margin-top:4px;"><i class="fa-solid fa-mobile-screen"></i> هاتف واحد (1/2)</span>`;
+        const studentStatusBadge = `<span class="tag" style="background:#DCFCE7; color:#15803D; font-weight:800; display:block; width:fit-content; margin-top:4px;"><i class="fa-solid fa-shield-halved"></i> مقفول على جهاز واحد (1/1)</span>`;
 
         return `
             <tr>
@@ -3832,37 +3760,22 @@ async function unlockAllStudentDevices(studentId, studentName = "") {
     if (!cleanSid) return;
 
     try {
-        const lockRef = doc(db, "attendance_devices", `id_lock_${cleanSid}`);
-        const lockSnap = await getDoc(lockRef);
-
-        const keysToDelete = new Set();
-        if (lockSnap.exists()) {
-            const d = lockSnap.data() || {};
-            if (d.deviceId) keysToDelete.add(d.deviceId);
-            if (d.secondDeviceId) keysToDelete.add(d.secondDeviceId);
-            if (d.legacyDeviceId) keysToDelete.add(d.legacyDeviceId);
-            (d.deviceIds || []).forEach(k => { if (k) keysToDelete.add(k); });
-            (d.legacyDeviceIds || []).forEach(k => { if (k) keysToDelete.add(k); });
-            (d.devices || []).forEach(dev => {
-                if (dev && dev.deviceId) keysToDelete.add(dev.deviceId);
-                if (dev && dev.legacyDeviceId) keysToDelete.add(dev.legacyDeviceId);
-            });
-        }
-
-        const delPromises = [deleteDoc(lockRef)];
-        keysToDelete.forEach(hwKey => {
-            delPromises.push(deleteDoc(doc(db, "attendance_devices", `device_owner_${hwKey}`)).catch(() => {}));
+        const jwt = localStorage.getItem("muc_csai_jwt") || sessionStorage.getItem("muc_csai_jwt") || "";
+        const res = await fetch(`${CONFIG.apiBaseUrl}/api/lms/device-locks/${encodeURIComponent(cleanSid)}`, {
+            method: "DELETE",
+            headers: jwt ? { Authorization: `Bearer ${jwt}` } : {}
         });
-        await Promise.all(delPromises);
-updateDoc(doc(db, "meta", "locks_bundle"), { boundIds: arrayRemove(cleanSid) }).catch(() => {});
-        try {
-            await updateDoc(doc(db, "students", cleanSid), { boundDeviceId: "" });
-        } catch (e) {}
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "تعذر فك القفل من السيرفر");
 
-        showToast(`✅ تم فك ربط وطرد كافة الهواتف من الطالب (${cleanSid} - ${studentName})!`, "success");
+        // Clean legacy docs silently if any exist
+        deleteDoc(doc(db, "attendance_devices", `id_lock_${cleanSid}`)).catch(() => {});
+        updateDoc(doc(db, "students", cleanSid), { boundDeviceId: "" }).catch(() => {});
+
+        showToast(`✅ تم فك ربط الهاتف للرقم الجامعي (${cleanSid}${studentName ? " - " + studentName : ""}) بنجاح! يمكن للطالب تسجيل الدخول الآن.`, "success");
         await loadBoundDevices();
     } catch (err) {
-        alert("تعذر فك القفل: " + err.message);
+        showToast("تعذر فك القفل: " + err.message, "danger");
     }
 }
 

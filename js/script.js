@@ -5713,31 +5713,17 @@ window.syncStudentPhoneLockBadges = function () {
             unlockPhoneBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i>`;
 
             try {
-                const lockRef = doc(db, "attendance_devices", `id_lock_${sid}`);
-                const lockSnap = await getDoc(lockRef);
-
-                // جمع كافة البصمات المرتبطة بالطالب لمسح سجل ملكية الهاتف العكسي (device_owner_) أيضاً
-                const keysToDelete = new Set();
-                if (lockSnap.exists()) {
-                    const d = lockSnap.data() || {};
-                    if (d.deviceId) keysToDelete.add(d.deviceId);
-                    if (d.secondDeviceId) keysToDelete.add(d.secondDeviceId);
-                    if (d.legacyDeviceId) keysToDelete.add(d.legacyDeviceId);
-                    (d.deviceIds || []).forEach(k => { if (k) keysToDelete.add(k); });
-                    (d.legacyDeviceIds || []).forEach(k => { if (k) keysToDelete.add(k); });
-                    (d.devices || []).forEach(dev => {
-                        if (dev && dev.deviceId) keysToDelete.add(dev.deviceId);
-                        if (dev && dev.legacyDeviceId) keysToDelete.add(dev.legacyDeviceId);
-                    });
-                }
-
-                const delPromises = [deleteDoc(lockRef)];
-                keysToDelete.forEach(hwKey => {
-                    delPromises.push(deleteDoc(doc(db, "attendance_devices", `device_owner_${hwKey}`)).catch(() => {}));
+                // MUC_D1_DEVICE_LOCKS_V153: Unlock directly in Cloudflare D1 student_device_locks
+                const jwt = localStorage.getItem("muc_csai_jwt") || sessionStorage.getItem("muc_csai_jwt") || "";
+                const res = await fetch(`${CONFIG.apiBaseUrl}/api/lms/device-locks/${encodeURIComponent(String(sid).trim())}`, {
+                    method: "DELETE",
+                    headers: jwt ? { Authorization: `Bearer ${jwt}` } : {}
                 });
-
-                await Promise.all(delPromises);
-				updateDoc(doc(db, "meta", "locks_bundle"), { boundIds: arrayRemove(String(sid).trim()) }).catch(() => {});
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData.error || "Failed to unlock device");
+                }
+                deleteDoc(doc(db, "attendance_devices", `id_lock_${sid}`)).catch(() => {});
                 try {
                     window._boundPhoneStudentIds?.delete(String(sid));
                     localStorage.setItem("muc_bound_phones_v1", JSON.stringify({ ts: Date.now(), ids: [...(window._boundPhoneStudentIds || [])] }));
@@ -10667,23 +10653,15 @@ document.getElementById("btn-confirm-imp-excel")?.addEventListener("click", asyn
         if (Date.now() < _devicesNextTryAt) return;
 
         _devicesListenerStarted = true;
-        getDocs(query(
-            collection(db, "attendance_devices"),
-            where(documentId(), ">=", "id_lock_"),
-            where(documentId(), "<", "id_lock_\uf8ff")
-        )).then((snap) => {
+        const jwt = localStorage.getItem("muc_csai_jwt") || sessionStorage.getItem("muc_csai_jwt") || "";
+        fetch(`${CONFIG.apiBaseUrl}/api/lms/device-locks`, {
+            headers: jwt ? { Authorization: `Bearer ${jwt}` } : {}
+        }).then((r) => r.ok ? r.json() : { locks: [] }).then((payload) => {
             const nextSet = new Set();
-            snap.forEach((dSnap) => {
-                const d = dSnap.data() || {};
-                const hasBoundDevice =
-                    (Array.isArray(d.deviceIds) && d.deviceIds.length > 0) ||
-                    (Array.isArray(d.devices) && d.devices.length > 0) ||
-                    Boolean(d.deviceId);
-                if (hasBoundDevice) {
-                    const sid = String(d.studentId || dSnap.id.replace(/^id_lock_/, "")).trim();
-                    if (sid) nextSet.add(sid);
-                }
-            });
+            for (const row of (payload.locks || [])) {
+                const sid = String(row.student_id || "").trim();
+                if (sid) nextSet.add(sid);
+            }
             window._boundPhoneStudentIds = nextSet;
             try { localStorage.setItem(KEY, JSON.stringify({ ts: Date.now(), ids: [...nextSet] })); } catch (_) {}
             _devicesListenerStarted = false;

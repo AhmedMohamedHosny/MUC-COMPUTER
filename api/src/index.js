@@ -938,6 +938,12 @@ export default {
           if (lockDev && lockDev.student_id !== rlSid) {
             return jsonRes({ error: "هذا الجهاز مربوط برقم جامعي آخر (" + lockDev.student_id + ") ولا يمكن تسجيل حضور طالب آخر منه." }, 403);
           }
+          if (!lockStu && !lockDev) {
+            const devUa = String(body.deviceName || request.headers.get("User-Agent") || "").slice(0, 120);
+            await env.DB.prepare(
+              "INSERT OR IGNORE INTO student_device_locks (student_id, device_id, device_name, bound_at) VALUES (?, ?, ?, ?)"
+            ).bind(rlSid, rlDev, devUa, Date.now()).run().catch(() => {});
+          }
         }
 
         const rlState = await checkRateLimit(env, rlSid, rlDev, Date.now());
