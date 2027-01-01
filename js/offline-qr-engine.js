@@ -133,7 +133,7 @@ class MasterOfflineProjector {
             if (refreshLabel) refreshLabel.innerText = "يتجدد الرمز تلقائياً خلال:";
             if (scanInstr) scanInstr.innerText = "وجّه كاميرا هاتفك نحو الرمز وسجل رقمك الجامعي لتثبيت الحضور";
             if (endBtnText) endBtnText.innerText = "إنهاء جلسة الحضور";
-            if (creditEl) creditEl.innerText = "تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الهندسة جامعة مايو بالقاهرة";
+            if (creditEl) creditEl.innerText = "تم تصميم وتنفيذ البرنامج بواسطة فريق عمل من كلية الحاسبات والذكاء الاصطناعي جامعة مايو بالقاهرة";
         } else {
             if (courseTitle) courseTitle.innerText = `${course.courseName} (${course.courseCode})`;
             if (metaInfo) metaInfo.innerText = `Room: ${roomName} — Lecture #${this.lectureNumber} — May University in Cairo`;
@@ -141,7 +141,7 @@ class MasterOfflineProjector {
             if (refreshLabel) refreshLabel.innerText = "Code refreshes in:";
             if (scanInstr) scanInstr.innerText = "Point your phone camera at the code and submit your ID";
             if (endBtnText) endBtnText.innerText = "End Attendance Session";
-            if (creditEl) creditEl.innerText = "Designed and developed by Faculty of Engineering, May University in Cairo";
+            if (creditEl) creditEl.innerText = "Designed and developed by Faculty of Computers & AI, May University in Cairo";
         }
 
         const progressEl = document.getElementById("off-countdown-progress");

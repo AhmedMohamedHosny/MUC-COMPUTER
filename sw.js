@@ -3,7 +3,7 @@
  * May University in Cairo (MUC)
  */
 
-const CACHE_NAME = "muc-csai-v15.7";
+const CACHE_NAME = "muc-csai-v16.0";
 
 // جميع ملفات النظام بدون استثناء لضمان تشغيل الأوفلاين 100%  
 const ASSETS_TO_CACHE = [
@@ -24,6 +24,8 @@ const ASSETS_TO_CACHE = [
     "./js/cf-firestore.js",
     "./js/csai-anticheat.js",
     "./js/csai-doctor-lms.js",
+    "./js/csai-doctor-workspace.js",
+    "./js/csai-console-shield.js",
     "./js/csai-doctor-ui-polish.js",
     "./js/csai-export-guard.js",
     "./js/csai-admin-monitor.js",
