@@ -448,60 +448,158 @@
     const isTerms = type === "terms";
     const isDark = document.body.classList.contains("theme-dark");
     const bg = isDark ? "#1A1C21" : "#ffffff";
+    const surface2 = isDark ? "#20232A" : "#f8fafc";
     const fg = isDark ? "#EAECEF" : "#0f172a";
+    const sub = isDark ? "#9CA3AF" : "#475569";
     const brd = isDark ? "#2B2F38" : "#e2e8f0";
+    const accent = isDark ? "#E57A87" : "#7A0C16";
     const dir = en ? "ltr" : "rtl";
-    const padSide = en ? "padding-left:18px;text-align:left;" : "padding-right:18px;text-align:right;";
+    const align = en ? "left" : "right";
+
+    const section = (num, heading, points) => `
+      <div style="background:${surface2};border:1px solid ${brd};border-radius:12px;padding:13px 15px;margin-bottom:11px;text-align:${align};">
+        <div style="font-size:13.5px;font-weight:800;color:${accent};margin-bottom:6px;display:flex;align-items:center;gap:7px;">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;background:rgba(122,12,22,0.14);color:${accent};font-size:11.5px;font-weight:900;flex-shrink:0;">${num}</span>
+          <span>${heading}</span>
+        </div>
+        <ul style="margin:0;padding-${en ? "left" : "right"}:18px;display:grid;gap:5px;font-size:12.8px;line-height:1.85;color:${fg};opacity:0.93;">
+          ${points.map((p) => `<li>${p}</li>`).join("")}
+        </ul>
+      </div>`;
 
     const title = en
-      ? (isTerms ? "Faculty Terms & Academic Governance" : "Faculty Privacy Policy & Data Protection")
-      : (isTerms ? "الشروط والأحكام وضوابط الاستخدام" : "سياسة الخصوصية وحماية البيانات الأكاديمية");
+      ? (isTerms ? "Terms & Conditions — Faculty Portal" : "Privacy Policy — Faculty Portal")
+      : (isTerms ? "الشروط والأحكام — بوابة أعضاء هيئة التدريس" : "سياسة الخصوصية وحماية البيانات — بوابة أعضاء هيئة التدريس");
+
+    const metaLine = en
+      ? "Faculty of Computers & AI · May University in Cairo (MUC) · Academic Year 2026/2027 · v2.0"
+      : "كلية الحاسبات والذكاء الاصطناعي · جامعة مايو بالقاهرة (MUC) · العام الجامعي 2026/2027 · الإصدار 2.0";
 
     const body = en
       ? (isTerms
-          ? `<ul style="${padSide}line-height:1.85;margin:0;display:grid;gap:9px;">
-              <li><b>Authorized Faculty Access:</b> This portal is strictly reserved for authorized faculty members, teaching assistants, and academic administrators of the Faculty of Computers &amp; AI – May University in Cairo (MUC).</li>
-              <li><b>Course Ownership &amp; Data Isolation:</b> Each instructor is strictly isolated to their assigned courses. Sharing faculty credentials or attempting unauthorized access to other courses is prohibited.</li>
-              <li><b>Attendance &amp; Grading Integrity:</b> All attendance records, manual overrides, warning documents, and grade modifications are timestamped and audited according to university bylaws.</li>
-              <li><b>Intellectual Property:</b> Uploaded lectures, lab sheets, and online quizzes remain the academic property of the instructor and May University in Cairo.</li>
-            </ul>`
-          : `<ul style="${padSide}line-height:1.85;margin:0;display:grid;gap:9px;">
-              <li><b>Confidentiality of Student Records:</b> Student academic IDs, attendance sheets, and grades accessed through this portal are strictly confidential and may only be used for official educational duties.</li>
-              <li><b>Zero-Trust Security &amp; Encryption:</b> All API traffic is encrypted via HTTPS and protected by signed session tokens (JWT) and server-side course ownership verification on Cloudflare Edge.</li>
-              <li><b>Offline Session Caching:</b> Offline QR/PIN sessions are temporarily stored locally in the instructor's browser until network connectivity resumes and syncs securely to the university database.</li>
-              <li><b>Account Responsibility:</b> Faculty members are advised to sign out when using shared lecture hall computers and to update their passwords periodically from Account Settings.</li>
-            </ul>`)
+          ? [
+              section("1", "Scope & Acceptance of Use", [
+                "This portal is an official academic system exclusively reserved for faculty members, teaching assistants, and authorized academic coordinators at the Faculty of Computers &amp; Artificial Intelligence, May University in Cairo.",
+                "Signing in or using any feature of the portal constitutes full acceptance of these terms and all institutional academic guidelines."
+              ]),
+              section("2", "Account Security & Course Isolation", [
+                "Each faculty account is personal and strictly scoped to the courses officially assigned to it by the college administration.",
+                "Sharing login credentials, allowing unauthorized persons to operate the account, or attempting to access courses outside your assignment is strictly prohibited.",
+                "When using shared lecture hall or laboratory computers, instructors must sign out immediately after ending the session."
+              ]),
+              section("3", "Attendance, Warnings & Gradebook Governance", [
+                "Attendance sessions (online QR/PIN or offline mode), manual attendance adjustments, academic warnings, and gradebook entries are officially logged with timestamps.",
+                "Instructors are responsible for reviewing pending offline sessions before finalizing absence columns and verifying quiz grades prior to publishing them to students."
+              ]),
+              section("4", "Academic Content & Intellectual Property", [
+                "All uploaded lectures, lab sheets, announcements, and online assessments remain the academic property of their authors and May University in Cairo.",
+                "Uploaded content must strictly serve course instruction and comply with university ethics and academic standards."
+              ]),
+              section("5", "Offline Mode & Service Continuity", [
+                "Offline attendance mode is provided to ensure uninterrupted lecture management in halls with limited connectivity. Instructors should reconnect the device after class so recorded sessions sync automatically.",
+                "The college administration reserves the right to perform scheduled maintenance or update system features and usage terms when needed."
+              ])
+            ].join("")
+          : [
+              section("1", "Information Managed on the Portal", [
+                "<b>Faculty Account Data:</b> Name, university email, academic title/role, department, and assigned courses and sections.",
+                "<b>Academic Course Records:</b> Enrolled student lists, attendance histories, warning records, uploaded materials, quizzes, and gradebook scores.",
+                "<b>Security &amp; Activity Logs:</b> Sign-in timestamps and critical administrative actions (such as exports or grade updates) to safeguard academic integrity."
+              ]),
+              section("2", "How Data Is Used", [
+                "All data is processed solely to deliver educational management, verify lecture attendance, publish materials, administer online quizzes, and generate official faculty reports.",
+                "Portal data is never sold, rented, or shared with external commercial or advertising parties under any circumstances."
+              ]),
+              section("3", "Confidentiality of Student Records", [
+                "Student IDs, attendance rates, warning statuses, and grades visible inside the portal are confidential academic records.",
+                "Exported attendance or grade sheets must be handled responsibly and restricted exclusively to official college and departmental purposes."
+              ]),
+              section("4", "Security &amp; Local Offline Storage", [
+                "All portal communications are fully encrypted end-to-end, with strict server-side verification protecting every course and account.",
+                "The portal stores temporary offline session data locally on your browser so lectures can continue without internet; this data clears automatically once synchronized or upon signing out."
+              ]),
+              section("5", "Retention, Updates &amp; Support", [
+                "Academic records are retained across the semester and archived according to the policies of the Faculty of Computers &amp; AI.",
+                "To update account details, reset passwords, or request technical support, please contact the College Administration / Academic IT Support unit."
+              ])
+            ].join(""))
       : (isTerms
-          ? `<ul style="${padSide}line-height:1.9;margin:0;display:grid;gap:8px;">
-              <li><b>الاستخدام الأكاديمي المصرح به:</b> هذه البوابة مخصصة حصرياً لأعضاء هيئة التدريس والهيئة المعاونة والإدارة الأكاديمية بكلية الحاسبات والذكاء الاصطناعي – جامعة مايو بالقاهرة.</li>
-              <li><b>عزل المقررات وأمان الحساب:</b> يقتصر وصول كل عضو هيئة تدريس على مقرراته المسندة فقط، ويُحظر مشاركة بيانات الدخول أو محاولة الوصول لبيانات مقررات أخرى.</li>
-              <li><b>نزاهة الحضور والدرجات:</b> جميع سجلات الحضور والتعديلات اليدوية والإنذارات الأكاديمية وتعديلات الدرجات موثّقة بالتوقيت وتخضع للوائح المعتمدة بالجامعة.</li>
-              <li><b>حقوق الملكية الفكرية:</b> تظل جميع المحاضرات والشيتات والاختبارات المرفوعة ملكية فكرية لأعضاء هيئة التدريس وجامعة مايو بالقاهرة.</li>
-            </ul>`
-          : `<ul style="${padSide}line-height:1.9;margin:0;display:grid;gap:8px;">
-              <li><b>سرية بيانات الطلاب:</b> كافة الأرقام الجامعية وكشوف الحضور والدرجات المتاحة في هذه البوابة تُعد بيانات أكاديمية سرية لا يجوز تداولها خارج نطاق العمل الجامعي الرسمي.</li>
-              <li><b>التشفير والحماية السحابية:</b> كافة الاتصالات مشفّرة بالكامل (HTTPS) ومحمية برموز جلسة موقّعة (JWT) وتحقق ملكية صارم على خوادم Cloudflare Edge.</li>
-              <li><b>التخزين المؤقت للأوفلاين:</b> جلسات الحضور بدون إنترنت تُحفظ مؤقتاً ومشفّرة على متصفح الدكتور وتُزامن تلقائياً فور عودة الاتصال بالشبكة.</li>
-              <li><b>مسؤولية الجهاز المشترك:</b> يُنصح بتسجيل الخروج فور انتهاء المحاضرة عند استخدام أجهزة المدرجات المشتركة وتحديث كلمة المرور دورياً من الإعدادات.</li>
-            </ul>`);
+          ? [
+              section("1", "نطاق الاستخدام والموافقة", [
+                "تُعد هذه البوابة منظومة أكاديمية رسمية مخصصة حصرياً لأعضاء هيئة التدريس والهيئة المعاونة والإدارة الأكاديمية بكلية الحاسبات والذكاء الاصطناعي – جامعة مايو بالقاهرة.",
+                "يُعد تسجيل الدخول أو استخدام أي من خدمات البوابة موافقةً كاملةً على هذه الشروط والضوابط التنظيمية المعتمدة بالكلية."
+              ]),
+              section("2", "أمان الحساب وعزل المقررات", [
+                "حساب عضو هيئة التدريس شخصي ومقصور تماماً على المقررات والسكاشن المسندة إليه رسمياً من إدارة الكلية.",
+                "يُحظر مشاركة بيانات الدخول مع أي طرف آخر أو محاولة الوصول إلى بيانات مقررات غير مسندة للحساب.",
+                "عند استخدام أجهزة الكمبيوتر المشتركة داخل المدرجات أو المعامل، يلتزم عضو هيئة التدريس بتسجيل الخروج فور انتهاء المحاضرة."
+              ]),
+              section("3", "نزاهة الحضور والإنذارات ورصد الدرجات", [
+                "تُوثّق جميع جلسات الحضور (أونلاين أو أوفلاين) والتعديلات اليدوية والإنذارات الأكاديمية وتعديلات شيت الدرجات بالتوقيت الرسمي داخل المنظومة.",
+                "يتولى عضو هيئة التدريس مراجعة جلسات الأوفلاين المعلّقة قبل اعتماد الغياب النهائي، ومراجعة درجات الاختبارات الإلكترونية قبل نشرها للطلاب."
+              ]),
+              section("4", "المحتوى العلمي والملكية الفكرية", [
+                "تظل جميع المحاضرات والشيتات والاختبارات والملاحظات المرفوعة ملكية فكرية لأعضاء هيئة التدريس وجامعة مايو بالقاهرة.",
+                "يُشترط أن يقتصر المحتوى المرفوع على الأغراض التعليمية والأكاديمية للمقرر وبما يتوافق مع الأعراف الجامعية."
+              ]),
+              section("5", "وضع الأوفلاين واستمرارية الخدمة", [
+                "تم توفير وضع الحضور بدون إنترنت لضمان سير المحاضرة بسلاسة في القاعات ضعيفة التغطية، ويُنصح بإعادة اتصال الجهاز بالإنترنت عقب المحاضرة لإتمام المزامنة التلقائية.",
+                "تحتفظ إدارة الكلية بحق إجراء التحديثات التقنية أو تعديل هذه الشروط مستقبلاً بما يخدم تطوير العملية التعليمية."
+              ])
+            ].join("")
+          : [
+              section("1", "البيانات التي تتعامل معها البوابة", [
+                "<b>بيانات عضو هيئة التدريس:</b> الاسم، البريد الجامعي، الصفة الأكاديمية، القسم، والمقررات والسكاشن المسندة.",
+                "<b>سجلات المقررات والطلاب:</b> قوائم الطلاب المقيدين، كشوف الحضور والغياب، الإنذارات الأكاديمية، الملفات المرفوعة، ودرجات الاختبارات وأعمال السنة.",
+                "<b>سجلات الأمان والتدقيق:</b> توقيت تسجيل الدخول والعمليات الأساسية لحماية سلامة البيانات الأكاديمية ومنع أي استخدام غير مصرح به."
+              ]),
+              section("2", "أغراض استخدام البيانات", [
+                "تُستخدم جميع البيانات حصرياً لإدارة العملية التعليمية وتنظيم الحضور ونشر المحتوى العلمي وإجراء الاختبارات وإصدار التقارير الأكاديمية الرسمية.",
+                "لا يتم بيع أو مشاركة أو استغلال أي بيانات لأغراض تجارية أو إعلانية مع أي جهة خارجية نهائياً."
+              ]),
+              section("3", "سرية سجلات الطلاب", [
+                "تُعد الأرقام الجامعية وكشوف الحضور وحالات الإنذار ودرجات الطلاب المتاحة داخل البوابة بيانات أكاديمية سرية.",
+                "يلتزم المستخدم بالحفاظ على سرية الملفات والتقارير المُصدّرة وقصر تداولها على النطاق الجامعي الرسمي فقط."
+              ]),
+              section("4", "حماية البيانات والتخزين الأوفلاين", [
+                "تُؤمّن جميع اتصالات البوابة بتشفير كامل وآليات تحقق صارمة تحمي كل مقرر وحساب من أي وصول غير مصرح به.",
+                "تستخدم البوابة ذاكرة المتصفح المؤقتة لحفظ جلسات الأوفلاين لحين عودة الاتصال بالإنترنت، وتُمسح البيانات المؤقتة تلقائياً بعد المزامنة أو تسجيل الخروج."
+              ]),
+              section("5", "الاحتفاظ بالبيانات والدعم الفني", [
+                "تُحفظ السجلات الأكاديمية طوال الفصل الدراسي وتُؤرشف وفق القواعد التنظيمية لكلية الحاسبات والذكاء الاصطناعي.",
+                "لتحديث بيانات الحساب أو إعادة تعيين كلمة المرور أو طلب الدعم الفني، يرجى التواصل مع إدارة الكلية أو وحدة الدعم التقني للمنظومة."
+              ])
+            ].join(""));
 
     const ov = document.createElement("div");
     ov.id = "muc-legal-modal";
-    ov.style.cssText = "position:fixed;inset:0;z-index:99998;background:rgba(15,23,42,0.72);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(5px);";
+    ov.style.cssText = "position:fixed;inset:0;z-index:99998;background:rgba(10,12,16,0.74);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(6px);";
     ov.innerHTML = `
-      <div style="background:${bg};color:${fg};border:1px solid ${brd};border-radius:18px;max-width:560px;width:100%;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.4);direction:${dir};">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid ${brd};">
-          <h3 style="margin:0;font-size:16.5px;font-weight:800;color:${fg};">${title}</h3>
-          <button type="button" id="muc-leg-x" style="border:none;background:transparent;color:${fg};font-size:20px;cursor:pointer;padding:2px 6px;">×</button>
+      <div style="background:${bg};color:${fg};border:1px solid ${brd};border-radius:20px;max-width:650px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 28px 70px rgba(0,0,0,0.45);direction:${dir};">
+        <div style="padding:18px 22px 14px;border-bottom:1px solid ${brd};flex-shrink:0;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+            <div>
+              <h3 style="margin:0;font-size:17px;font-weight:900;color:${fg};">${title}</h3>
+              <div style="font-size:11.5px;color:${sub};margin-top:4px;font-weight:600;">${metaLine}</div>
+            </div>
+            <button type="button" id="muc-leg-x" style="border:none;background:${surface2};color:${fg};width:32px;height:32px;border-radius:9px;font-size:18px;cursor:pointer;flex-shrink:0;font-weight:800;">×</button>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px;">
+            <button type="button" id="muc-leg-sw-terms" style="padding:6px 13px;border-radius:8px;border:1px solid ${isTerms ? accent : brd};background:${isTerms ? accent : surface2};color:${isTerms ? "#fff" : fg};font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;">${en ? "Terms & Conditions" : "الشروط والأحكام"}</button>
+            <button type="button" id="muc-leg-sw-priv" style="padding:6px 13px;border-radius:8px;border:1px solid ${!isTerms ? accent : brd};background:${!isTerms ? accent : surface2};color:${!isTerms ? "#fff" : fg};font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;">${en ? "Privacy Policy" : "سياسة الخصوصية"}</button>
+          </div>
         </div>
-        <div style="font-size:13.5px;color:${fg};opacity:0.92;">${body}</div>
-        <div style="display:flex;justify-content:flex-end;margin-top:18px;">
-          <button type="button" id="muc-leg-ok" style="background:#8b1a2b;color:#fff;border:none;padding:9px 22px;border-radius:10px;font-weight:800;cursor:pointer;font-family:inherit;">${en ? "I Understand" : "تم الفهم"}</button>
+        <div style="padding:16px 22px;overflow-y:auto;flex:1 1 auto;">${body}</div>
+        <div style="padding:13px 22px;border-top:1px solid ${brd};display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;background:${surface2};">
+          <span style="font-size:11.5px;color:${sub};font-weight:600;">${en ? "May University in Cairo · CSAI" : "جامعة مايو بالقاهرة · كلية الحاسبات"}</span>
+          <button type="button" id="muc-leg-ok" style="background:#8b1a2b;color:#fff;border:none;padding:9px 22px;border-radius:10px;font-weight:800;cursor:pointer;font-family:inherit;">${en ? "I Understand" : "تم الفهم والموافقة"}</button>
         </div>
       </div>`;
     document.body.appendChild(ov);
     ov.querySelector("#muc-leg-x").onclick = () => ov.remove();
     ov.querySelector("#muc-leg-ok").onclick = () => ov.remove();
+    ov.querySelector("#muc-leg-sw-terms").onclick = () => { if (!isTerms) openFacultyLegalModal("terms"); };
+    ov.querySelector("#muc-leg-sw-priv").onclick = () => { if (isTerms) openFacultyLegalModal("privacy"); };
     ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
   }
 
