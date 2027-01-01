@@ -345,6 +345,9 @@
     const me = (window.AppState && window.AppState.currentDoctor) || {};
     const type = me.role === "ta" ? "section" : "lecture";
     const stuCnt = getCourseStudentsCount(course);
+    const nextNum = typeof window.nextLectureNumber === "function" ? window.nextLectureNumber(course, type) : 1;
+    const typeLblAr = type === "lab" ? "معمل" : (type === "section" ? "سكشن" : "محاضرة");
+    const typeLblEn = type === "lab" ? "Lab" : (type === "section" ? "Section" : "Lecture");
 
     const tabs = [
       { key: "course-content", icon: "fa-folder-open", label: L("المحتوى والاختبارات", "Content & Quizzes") },
@@ -369,7 +372,7 @@
               data-room="${esc(course.room || "")}"
               data-group="">
               <i class="fa-solid fa-qrcode"></i>
-              <span>${L("فتح QR أونلاين", "Start Online QR")}</span>
+              <span>${L(`ابدأ ${typeLblAr} #${nextNum} (QR)`, `Start ${typeLblEn} #${nextNum} (QR)`)}</span>
             </button>
             <button type="button" class="mdw-ws-cta off btn-start-offline"
               data-course-id="${esc(course.id)}"
@@ -377,7 +380,7 @@
               data-room="${esc(course.room || "")}"
               data-group="">
               <i class="fa-solid fa-wifi"></i>
-              <span>${L("حضور بدون نت (أوفلاين)", "Offline Attendance")}</span>
+              <span>${L(`بدون نت #${nextNum}`, `Offline #${nextNum}`)}</span>
             </button>
           </div>
         </div>
@@ -435,6 +438,7 @@
   function openCourseWorkspace(courseId, tabKey = "course-content") {
     if (!ensureShellDOM()) return;
     wsMode = "course";
+    document.body.classList.add("muc-in-course-ws");
     activeCourseId = String(courseId);
     activeCourseTab = tabKey;
 
@@ -459,6 +463,7 @@
   function switchWorkspaceMode(mode) {
     if (!ensureShellDOM()) return;
     wsMode = mode;
+    document.body.classList.remove("muc-in-course-ws");
 
     const home = document.getElementById("muc-doc-home");
     const wsHead = document.getElementById("muc-course-ws-header");

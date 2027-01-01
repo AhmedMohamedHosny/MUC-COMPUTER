@@ -733,6 +733,98 @@ function openAiQuizScannerModal(onExtracted) {
 // =========================================================
 // MAIN VIEW RENDERER
 // =========================================================
+
+function openEditItemModal(mat) {
+  const customSecs = sectionsCache.filter((s) => s.section_type !== "quizzes");
+  const { body, close } = openCleanModal({
+    title: `✏️ تعديل الملف: ${esc(mat.title)}`,
+    subtitle: "يمكنك تعديل العنوان أو الوصف أو نقل الملف لقسم آخر أو استبدال الملف بالكامل — وسيظهر للطلاب شارة «محدّث من الدكتور».",
+    maxWidth: 530,
+    bodyHtml: `
+      <div style="display:grid;gap:12px;">
+        <div>
+          <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">عنوان الملف *</label>
+          <input id="em-title" type="text" value="${esc(mat.title)}" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;" />
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">القسم الرئيسي (Main Section)</label>
+          <select id="em-sec" style="width:100%;padding:9px 10px;border:1.5px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;font-weight:700;">
+            ${customSecs.map((s) => `<option value="${esc(s.id)}" ${s.id === mat.section_id ? "selected" : ""}>${esc(s.title)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">الوصف / الملاحظات للطلاب</label>
+          <textarea id="em-desc" rows="2" style="width:100%;box-sizing:border-box;padding:9px;border:1.5px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;">${esc(mat.description || "")}</textarea>
+        </div>
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:11px 12px;">
+          <div style="font-size:12px;font-weight:800;margin-bottom:6px;">استبدال الملف أو الرابط (اختياري — اتركه فارغاً للإبقاء على الملف الحالي)</div>
+          <input id="em-file" type="file" style="width:100%;font-size:12px;margin-bottom:8px;" />
+          <input id="em-url" type="url" placeholder="أو الصق رابط Drive / YouTube جديد..." style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;font-size:12.5px;" />
+          <div id="em-prog-wrap" style="display:none;margin-top:8px;">
+            <div id="em-prog-txt" style="font-size:11.5px;font-weight:700;color:#7A0C16;margin-bottom:3px;">جاري رفع النسخة الجديدة...</div>
+            <div style="height:6px;background:#e2e8f0;border-radius:999px;overflow:hidden;"><div id="em-prog-bar" style="height:100%;width:0%;background:#7A0C16;"></div></div>
+          </div>
+        </div>
+        <div id="em-err" style="display:none;background:#fee2e2;color:#b91c1c;padding:8px 10px;border-radius:8px;font-size:12.5px;font-weight:700;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="em-cancel" type="button" style="background:#e2e8f0;color:#0f172a;border:none;padding:9px 15px;border-radius:8px;font-weight:700;cursor:pointer;">إلغاء</button>
+          <button id="em-save" type="button" style="background:#7A0C16;color:#fff;border:none;padding:9px 18px;border-radius:8px;font-weight:800;cursor:pointer;">حفظ التعديلات</button>
+        </div>
+      </div>`
+  });
+
+  body.querySelector("#em-cancel").onclick = close;
+  const saveBtn = body.querySelector("#em-save");
+  const errBox = body.querySelector("#em-err");
+
+  saveBtn.onclick = async () => {
+    errBox.style.display = "none";
+    const title = body.querySelector("#em-title").value.trim();
+    const description = body.querySelector("#em-desc").value.trim();
+    const sectionId = body.querySelector("#em-sec").value;
+    const newUrl = body.querySelector("#em-url").value.trim();
+    const newFile = body.querySelector("#em-file").files[0] || null;
+    if (!title) { errBox.style.display = "block"; errBox.textContent = "يرجى إدخال عنوان الملف."; return; }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "جاري الحفظ...";
+    try {
+      const payload = { title, description, sectionId };
+      if (newFile) {
+        body.querySelector("#em-prog-wrap").style.display = "block";
+        const dest = storageCfg.gdriveBridgeUrl ? "gdrive" : "d1";
+        const up = await uploadFileSmart(selectedCourseId, newFile, dest, (pct, lbl) => {
+          body.querySelector("#em-prog-txt").textContent = lbl;
+          body.querySelector("#em-prog-bar").style.width = `${pct}%`;
+        });
+        payload.fileId = up.fileId;
+        payload.fileUrl = up.fileUrl;
+        payload.fileType = detectFileType(newFile.name);
+      } else if (newUrl) {
+        payload.fileUrl = newUrl;
+        payload.fileType = /youtube\.com|youtu\.be/i.test(newUrl) ? "video" : /\.pdf($|\?)/i.test(newUrl) ? "pdf" : /\.pptx?($|\?)/i.test(newUrl) ? "slides" : "link";
+      }
+
+      const res = await fetch(`${API}/api/lms/materials/${encodeURIComponent(mat.id)}/edit`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "تعذر تحديث الملف");
+      close();
+      await loadCourseContent();
+      renderView();
+      notify(`✅ تم تحديث "${title}" وسيظهر للطلاب بأنه محدّث!`);
+    } catch (e) {
+      errBox.style.display = "block";
+      errBox.textContent = e.message;
+      saveBtn.disabled = false;
+      saveBtn.textContent = "حفظ التعديلات";
+    }
+  };
+}
+
 function renderView() {
   const container = document.getElementById("csai-course-content-root");
   if (!container) return;
@@ -797,11 +889,15 @@ function renderView() {
                               ${Number(m.publish_at) > Date.now()
                                 ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;">🕒 مجدول: ${esc(fmtTime(Number(m.publish_at)))}</span>`
                                 : `<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">✅ منشور</span>`}
+                              ${Number(m.updated_at) > Number(m.created_at || 0) + 60000
+                                ? `<span style="background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">🔄 محدّث: ${esc(fmtTime(Number(m.updated_at)))}</span>`
+                                : (m.created_at ? `<span style="font-size:11px;color:#64748b;">📅 ${esc(fmtTime(Number(m.created_at)))}</span>` : "")}
                             </div>
                             ${m.description ? `<div style="font-size:12px;color:#475569;margin-top:2px;">${esc(m.description)}</div>` : ""}
                           </div>
                           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                             ${Number(m.publish_at) > Date.now() ? `<button type="button" class="mat-pubnow-btn" data-id="${esc(m.id)}" data-title="${esc(m.title)}" style="background:#dcfce7;color:#166534;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">⚡ نشر الآن</button>` : ""}
+                            <button type="button" class="mat-edit-btn" data-id="${esc(m.id)}" style="background:#e2e8f0;color:#0f172a;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">✏️ تعديل</button>
                             <button type="button" class="mat-sched-btn" data-id="${esc(m.id)}" data-title="${esc(m.title)}" data-pub="${Number(m.publish_at) || 0}" style="background:#fef3c7;color:#92400e;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">🕒 الموعد</button>
                             <a href="${esc(m.resolved_url || m.file_url)}" target="_blank" rel="noopener" style="background:#e0f2fe;color:#0369a1;padding:5px 10px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:700;">Open ↗</a>
                             <button type="button" class="mat-del-btn" data-id="${esc(m.id)}" data-title="${esc(m.title)}" style="background:#fee2e2;color:#b91c1c;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">Delete</button>
@@ -1080,6 +1176,11 @@ function renderView() {
       if (!res.ok) return notify("❌ فشل النشر الفوري", "err");
       await loadCourseContent(); renderView();
       notify(`⚡ تم نشر "${b.dataset.title}" للطلاب الآن!`);
+    });
+
+    container.querySelectorAll(".mat-edit-btn").forEach((b) => b.onclick = () => {
+      const m = materialsCache.find((x) => x.id === b.dataset.id);
+      if (m) openEditItemModal(m);
     });
 
     container.querySelectorAll(".mat-sched-btn").forEach((b) => b.onclick = () => {

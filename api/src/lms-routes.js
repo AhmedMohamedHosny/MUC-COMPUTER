@@ -931,6 +931,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
           fileType: m.file_type || "pdf",
           lectureNumber: m.lecture_number || 0,
           createdAt: Number(m.publish_at) > 0 ? Number(m.publish_at) : m.created_at,
+          updatedAt: Number(m.updated_at) || 0,
         }));
 
       const quizzes = allQuizzes
@@ -1139,6 +1140,56 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
 
     await trackStaffActivity(env, caller, "MATERIAL_ADD", "course_materials", `Uploaded (${title}) to ${courseId}`, { writes: 1 }, request);
     return jsonRes({ ok: true, id, fileUrl });
+  }
+
+  // Edit uploaded material (title, description, section, or replace file/URL) -> marks updated_at for student badge!
+  if (path.match(/^\/api\/lms\/materials\/[^/]+\/edit$/) && (request.method === "POST" || request.method === "PATCH")) {
+    const caller = await getAuthUser(request, env);
+    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    const matId = decodeURIComponent(path.split("/")[4]).trim();
+    const existing = await env.DB.prepare("SELECT * FROM course_materials WHERE id = ?").bind(matId).first();
+    if (!existing) return jsonRes({ error: "Material not found" }, 404);
+    if (!(await staffOwnsCourse(env, caller, existing.course_id))) {
+      return jsonRes({ error: "Access denied: not your course" }, 403);
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const newTitle = String(body.title ?? existing.title).trim();
+    if (!newTitle) return jsonRes({ error: "Title is required" }, 400);
+    const newDesc = body.description !== undefined ? String(body.description).trim() : (existing.description || "");
+    const newSecId = body.sectionId !== undefined ? String(body.sectionId).trim() : (existing.section_id || "");
+    const origin = new URL(request.url).origin;
+
+    let newFileId = existing.file_id || "";
+    let newFileUrl = existing.file_url || "";
+    let newFileType = existing.file_type || "pdf";
+    const oldFileId = existing.file_id || "";
+
+    if (body.fileId) {
+      newFileId = String(body.fileId).trim();
+      newFileUrl = `${origin}/api/lms/files/${encodeURIComponent(newFileId)}`;
+      newFileType = String(body.fileType || newFileType);
+    } else if (body.fileUrl && String(body.fileUrl).trim() !== existing.file_url) {
+      newFileId = "";
+      newFileUrl = String(body.fileUrl).trim();
+      newFileType = String(body.fileType || newFileType);
+    }
+
+    await env.DB.prepare("ALTER TABLE course_materials ADD COLUMN updated_at INTEGER DEFAULT 0").run().catch(() => {});
+    const nowMs = Date.now();
+    await env.DB.prepare(
+      "UPDATE course_materials SET title = ?, description = ?, section_id = ?, file_id = ?, file_url = ?, file_type = ?, updated_at = ? WHERE id = ?"
+    ).bind(newTitle, newDesc, newSecId, newFileId, newFileUrl, newFileType, nowMs, matId).run();
+
+    if (oldFileId && oldFileId !== newFileId) {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM course_file_chunks WHERE file_id = ?").bind(oldFileId),
+        env.DB.prepare("DELETE FROM course_files WHERE id = ?").bind(oldFileId),
+      ]).catch(() => {});
+    }
+
+    await trackStaffActivity(env, caller, "MATERIAL_EDIT", "course_materials", `Updated (${newTitle})`, { writes: 1 }, request);
+    return jsonRes({ ok: true, id: matId, title: newTitle, updatedAt: nowMs });
   }
 
   if (path.match(/^\/api\/lms\/materials\/[^/]+(\/schedule)?$/) && (request.method === "PATCH" || request.method === "POST")) {

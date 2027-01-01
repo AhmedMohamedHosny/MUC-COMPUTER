@@ -3868,3 +3868,109 @@ body.theme-dark .mdw-course-foot { color: #fda4af; }
   margin-bottom: 14px;
 }
 
+
+
+
+/* ======================================================== */
+/* MUC_V161_FULLWIDTH_DARK_AND_NAMES: Full-Width Layout + Dark Mode Contrast + Unclipped Names */
+/* ======================================================== */
+body.muc-ws-active .page-content {
+  max-width: 100% !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 16px 26px 28px !important;
+  box-sizing: border-box;
+}
+@media (max-width: 640px) {
+  body.muc-ws-active .page-content {
+    padding: 12px 12px 24px !important;
+  }
+}
+body.muc-ws-active .site-credit {
+  width: 100% !important;
+  max-width: 100% !important;
+  text-align: center;
+  margin-inline: 0 !important;
+}
+
+/* Hide redundant inner Course dropdowns when inside Unified Course Workspace */
+body.muc-in-course-ws #lms-course-select,
+body.muc-in-course-ws label[for="lms-course-select"],
+body.muc-in-course-ws #sheet-course-select,
+body.muc-in-course-ws #grades-course-select,
+body.muc-in-course-ws #mgmt-course-select {
+  display: none !important;
+}
+body.muc-in-course-ws #view-course-mgmt label:has(+ #mgmt-course-select),
+body.muc-in-course-ws #csai-course-content-root label:has(+ #lms-course-select) {
+  display: none !important;
+}
+
+/* Fix Dark Mode unreadable black text inside Content & Quizzes and Course Mgmt cards */
+body.theme-dark #csai-course-content-root span,
+body.theme-dark #csai-course-content-root div,
+body.theme-dark #csai-course-content-root td,
+body.theme-dark #csai-course-content-root th,
+body.theme-dark #csai-course-content-root p,
+body.theme-dark #csai-lms-modal-backdrop span,
+body.theme-dark #csai-lms-modal-backdrop div,
+body.theme-dark #csai-lms-modal-backdrop p {
+  color: #f1f5f9;
+}
+body.theme-dark #csai-course-content-root span[style*="#0f172a"],
+body.theme-dark #csai-course-content-root div[style*="#0f172a"],
+body.theme-dark #csai-course-content-root div[style*="#334155"],
+body.theme-dark #csai-course-content-root div[style*="#475569"] {
+  color: #f8fafc !important;
+}
+body.theme-dark #csai-course-content-root span[style*="#64748b"],
+body.theme-dark #csai-course-content-root div[style*="#64748b"] {
+  color: #cbd5e1 !important;
+}
+body.theme-dark #csai-course-content-root span[style*="#166534"],
+body.theme-dark #csai-course-content-root span[style*="#15803d"] {
+  color: #166534 !important;
+}
+body.theme-dark #csai-course-content-root span[style*="#b91c1c"],
+body.theme-dark #csai-course-content-root span[style*="#92400e"],
+body.theme-dark #csai-course-content-root span[style*="#0369a1"] {
+  filter: brightness(1.05);
+}
+body.theme-dark #view-course-mgmt .section-card,
+body.theme-dark #view-course-mgmt #mgmt-tab-content > div,
+body.theme-dark #view-course-mgmt select,
+body.theme-dark #view-course-mgmt input {
+  background: var(--bg-surface, #1e293b) !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+body.theme-dark #view-course-mgmt select.select-mgmt-group {
+  background: #162032 !important;
+  color: #fda4af !important;
+  border-color: #991b1b !important;
+}
+body.theme-dark #view-course-mgmt .mgmt-table td,
+body.theme-dark #view-course-mgmt .mgmt-table th {
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+body.theme-dark .btn-mgmt-remove-student {
+  color: #fca5a5 !important;
+}
+
+/* Fix clipped Student Names in Attendance Sheet (#table-matrix-sheet) */
+#table-matrix-sheet td:nth-child(3),
+#table-matrix-sheet th:nth-child(3) {
+  min-width: 260px !important;
+  max-width: none !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.45;
+}
+#table-matrix-sheet td:nth-child(3) * {
+  max-width: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+

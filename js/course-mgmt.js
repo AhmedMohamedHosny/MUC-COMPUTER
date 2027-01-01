@@ -326,7 +326,7 @@ deleteConfirmMsg: "هل أنت متأكد من حذف المقرر {course}؟ س
 };
 
 const MgmtState = {
-    activeSubTab: "setup",
+    activeSubTab: "grading",
     selectedCourseId: null,
     courses: [],
     students: []
@@ -458,10 +458,7 @@ const activeCourse = MgmtState.courses.find(c => c.id === MgmtState.selectedCour
                 </div>
 
 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <!-- زر إنشاء مقرر جديد الماستر -->
-                    <button type="button" id="btn-master-create-course" class="btn btn-sm" style="background: var(--muc-primary, #7A0C16); color: #fff; font-weight: 800; padding: 0.5rem 1rem; border-radius: 6px; border: none; cursor: pointer;">
-                        <i class="fa-solid fa-plus-circle" style="color: var(--muc-accent, #C59B27);"></i> ${isEnglish() ? "Create New Course" : "إنشاء مقرر جديد"}
-                    </button>
+
 
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <label style="font-size: 12px; font-weight: 700;">${escapeHtml(t("courseLabel"))}</label>
@@ -474,19 +471,13 @@ const activeCourse = MgmtState.courses.find(c => c.id === MgmtState.selectedCour
                         </select>
                     </div>
 
-                    ${activeCourse ? `
-                    <button type="button" id="btn-delete-course-header" class="btn btn-sm" style="background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; font-weight: 800; padding: 0.5rem 0.85rem; border-radius: 6px; cursor: pointer;" title="${escapeHtml(t("deleteCourse"))}">
-                        <i class="fa-solid fa-trash-can"></i> ${escapeHtml(t("deleteCourse"))}
-                    </button>
-                    ` : ""}
+
                 </div>
             </div>
 
             <!-- ألسنة التبويب الخمسة الرسمية -->
             <div style="display: flex; gap: 6px; border-bottom: 2px solid var(--border-color); margin-bottom: 1.25rem; overflow-x: auto;">
-                <button type="button" class="mgmt-tab-btn ${MgmtState.activeSubTab === 'setup' ? 'active' : ''}" data-subtab="setup">
-                    <i class="fa-solid fa-book-open"></i> ${escapeHtml(t("tabSetup"))}
-                </button>
+
                 <button type="button" class="mgmt-tab-btn ${MgmtState.activeSubTab === 'grading' ? 'active' : ''}" data-subtab="grading">
                     <i class="fa-solid fa-calculator"></i> ${escapeHtml(t("tabGrading"))}
                 </button>
@@ -1816,9 +1807,9 @@ function getCourseGroupNames(course) {
         if (gName) list.add(gName);
     });
 
-    // 3. افتراضي إن لم يوجد شيء
+    // 3. بدون سكاشن ثابتة افتراضية — يعرض فقط السكاشن الفعلية التي يضيفها الدكتور أو المشرف
     if (list.size === 0) {
-        return ["Section 01", "Section 02", "Section 03", "Section 04", "Section 05"];
+        return [];
     }
 
     return Array.from(list).sort((a, b) => 
@@ -2427,6 +2418,9 @@ ${g}: ${countPerGroup[g] || 0} / ${countPerGroup[g] || 0}
                 </div>
 
                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <button type="button" id="btn-mgmt-add-student" class="btn btn-sm" style="background:var(--muc-primary,#7A0C16); color:#fff; font-weight:800; border:none; border-radius:6px; padding:0.45rem 0.95rem; cursor:pointer;">
+                        <i class="fa-solid fa-user-plus"></i> ${isEnglish() ? "Add Student (+)" : "إضافة طالب للمقرر (+)"}
+                    </button>
                     <button type="button" id="btn-smart-distribute" class="btn btn-sm" style="background:#C59B27; color:#000; font-weight:800; border:none; border-radius:6px; padding:0.45rem 0.9rem; cursor:pointer;">
                         <i class="fa-solid fa-arrows-split-up-and-left"></i> ${escapeHtml(t("btnAutoDistribute"))}
                     </button>
@@ -2444,6 +2438,7 @@ ${g}: ${countPerGroup[g] || 0} / ${countPerGroup[g] || 0}
                             <th>${escapeHtml(t("thStdName"))}</th>
                             <th style="width:180px; text-align:center;">${escapeHtml(t("thGroup"))}</th>
                             <th>${escapeHtml(t("assignedTA"))}</th>
+                            <th style="width:90px; text-align:center;">${isEnglish() ? "Remove" : "حذف"}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -2469,6 +2464,11 @@ ${g}: ${countPerGroup[g] || 0} / ${countPerGroup[g] || 0}
                                         </select>
                                     </td>
                                     <td><strong style="color:var(--muc-primary);">${assignedTaName}</strong></td>
+                                    <td style="text-align:center;">
+                                        <button type="button" class="btn-mgmt-remove-student" data-docid="${escapeHtml(std.id || std.studentId)}" data-sid="${escapeHtml(std.studentId)}" data-sname="${escapeHtml(std.name)}" style="background:rgba(220,38,38,0.12); color:#dc2626; border:1px solid rgba(220,38,38,0.28); padding:4px 9px; border-radius:6px; font-size:11.5px; font-weight:800; cursor:pointer;" title="${isEnglish() ? "Remove student from this course" : "إزالة الطالب من هذا المقرر"}">
+                                            <i class="fa-solid fa-trash-can"></i>
+                                        </button>
+                                    </td>
                                 </tr>
                             `;
                         }).join("")}
@@ -2494,6 +2494,50 @@ ${g}: ${countPerGroup[g] || 0} / ${countPerGroup[g] || 0}
                 const rowGrp = tr.querySelector(".select-mgmt-group")?.value || "";
                 tr.style.display = (grp === "ALL" || rowGrp === grp) ? "" : "none";
             });
+        });
+    });
+
+    // 1.5 إضافة طالب للمقرر أو حذف طالب من المقرر مباشرة
+    document.getElementById("btn-mgmt-add-student")?.addEventListener("click", () => {
+        const gSel = document.getElementById("grades-course-select");
+        if (gSel && course.id) { gSel.value = course.id; gSel.dispatchEvent(new Event("change", { bubbles: true })); }
+        document.getElementById("btn-add-student-to-course")?.click();
+    });
+
+    container.querySelectorAll(".btn-mgmt-remove-student").forEach((rmBtn) => {
+        rmBtn.addEventListener("click", async () => {
+            const docId = rmBtn.dataset.docid;
+            const sid = rmBtn.dataset.sid;
+            const sname = rmBtn.dataset.sname;
+            const ok = typeof window.showCustomConfirm === "function"
+                ? await window.showCustomConfirm({
+                    title: isEnglish() ? "Remove Student from Course" : "حذف طالب من المقرر",
+                    message: isEnglish()
+                        ? `Remove ${sname} (${sid}) from ${course.courseName}?`
+                        : `هل تريد إلغاء قيد الطالب "${sname}" (${sid}) من مقرر "${course.courseName}"؟`,
+                    confirmText: isEnglish() ? "Remove" : "حذف من المقرر",
+                    cancelText: isEnglish() ? "Cancel" : "إلغاء",
+                    isDanger: true
+                })
+                : confirm(isEnglish() ? `Remove ${sname}?` : `حذف ${sname} من المقرر؟`);
+            if (!ok) return;
+            rmBtn.disabled = true;
+            try {
+                await updateDoc(doc(db, "students", docId), {
+                    enrolledCourses: arrayRemove(course.id),
+                    [`sections.${course.id}`]: deleteField()
+                });
+                const stObj = (window.AppState?.students || []).find(s => String(s.id || s.studentId) === String(docId));
+                if (stObj && Array.isArray(stObj.enrolledCourses)) {
+                    stObj.enrolledCourses = stObj.enrolledCourses.filter(c => String(c) !== String(course.id));
+                    if (stObj.sections) delete stObj.sections[course.id];
+                }
+                showToast(isEnglish() ? `Removed ${sname} from course.` : `تم حذف الطالب ${sname} من المقرر بنجاح.`, "success");
+                renderStudentsTab(course);
+            } catch (e) {
+                rmBtn.disabled = false;
+                showToast((isEnglish() ? "Failed: " : "تعذر الحذف: ") + e.message, "danger");
+            }
         });
     });
 
