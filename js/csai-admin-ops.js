@@ -50,6 +50,7 @@
     const refBtn = document.getElementById("btn-refresh-students-cache");
     if (refBtn) refBtn.click();
     if (typeof window.MUC_SHELL_REFRESH_KPIS === "function") window.MUC_SHELL_REFRESH_KPIS();
+    if (typeof window.MUC_GEOM_REFRESH === "function") window.MUC_GEOM_REFRESH();
   }
 
   function injectOpsStyles() {
