@@ -446,7 +446,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     bgPush(notifyCourseStudents(env, courseId, {
       title: `📢 ${title}`,
       body: msgBody,
-      url: "/",
+      url: `/?go=announcement&courseId=${encodeURIComponent(courseId)}&annId=${encodeURIComponent(id)}`,
       tag: `ann-${id}`
     }));
     return jsonRes({ ok: true, id });
@@ -1184,7 +1184,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
       bgPush(notifyCourseStudents(env, courseId, {
         title: "📄 ملف جديد في المقرر",
         body: `تم رفع: ${title}`,
-        url: "/",
+        url: `/?go=material&courseId=${encodeURIComponent(courseId)}&matId=${encodeURIComponent(id)}`,
         tag: `mat-${id}`
       }));
     }
@@ -1404,7 +1404,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
       bgPush(notifyCourseStudents(env, courseId, {
         title: "📝 اختبار إلكتروني جديد",
         body: `تم نشر اختبار: ${title}`,
-        url: "/",
+        url: `/?go=quiz&courseId=${encodeURIComponent(courseId)}&quizId=${encodeURIComponent(id)}`,
         tag: `quiz-${id}`
       }));
     }
@@ -1432,10 +1432,10 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     }
     if (body.isPublished === true) {
       const qInfo = await env.DB.prepare("SELECT course_id, title FROM quizzes WHERE id = ?").bind(quizId).first().catch(() => null);
-      if (qInfo) bgPush(notifyCourseStudents(env, qInfo.course_id, { title: "📝 اختبار جديد متاح الآن", body: qInfo.title || "افتح بوابة الطالب لبدء الاختبار", url: "/", tag: `qpub-${quizId}` }));
+      if (qInfo) bgPush(notifyCourseStudents(env, qInfo.course_id, { title: "📝 اختبار جديد متاح الآن", body: qInfo.title || "افتح بوابة الطالب لبدء الاختبار", url: `/?go=quiz&courseId=${encodeURIComponent(qInfo.course_id)}&quizId=${encodeURIComponent(quizId)}`, tag: `qpub-${quizId}` }));
     } else if (body.resultsReleased === true) {
       const qInfo = await env.DB.prepare("SELECT course_id, title FROM quizzes WHERE id = ?").bind(quizId).first().catch(() => null);
-      if (qInfo) bgPush(notifyCourseStudents(env, qInfo.course_id, { title: "📊 ظهرت درجات الاختبار", body: `تم إعلان نتائج: ${qInfo.title || "الاختبار"}`, url: "/", tag: `qres-${quizId}` }));
+      if (qInfo) bgPush(notifyCourseStudents(env, qInfo.course_id, { title: "📊 ظهرت درجات الاختبار", body: `تم إعلان نتائج: ${qInfo.title || "الاختبار"}`, url: `/?go=grades&courseId=${encodeURIComponent(qInfo.course_id)}`, tag: `qres-${quizId}` }));
     }
     return jsonRes({ ok: true });
   }

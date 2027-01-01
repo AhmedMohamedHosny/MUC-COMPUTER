@@ -1,4 +1,4 @@
-import { handlePushRoutes } from "./push-engine.js";
+import { handlePushRoutes, notifyCourseGradesUpdated } from "./push-engine.js";
 import { handleLmsRoutes, invalidateSharedHubCache } from "./lms-routes.js";
 function buildCorsHeaders(request) {
   const origin = request ? (request.headers.get("Origin") || "") : "";
@@ -2126,7 +2126,7 @@ export default {
       }
 
       // 6.8 LMS Routes (Student Course Hub + Lecture Materials + Online Quizzes)
-      const pushResponse = await handlePushRoutes(request, env, path, getAuthUser, jsonRes);
+      const pushResponse = await handlePushRoutes(request, env, path, getAuthUser, jsonRes, ctx);
       if (pushResponse) return pushResponse;
 
       const lmsResponse = await handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity, ctx);
@@ -2238,6 +2238,11 @@ export default {
         }
         if (ops.some((o) => ["courses", "attendance_sessions", "course_grades"].includes(String(o.col || "")))) {
           invalidateSharedHubCache();
+        }
+        for (const op of ops) {
+          if (String(op.col || "") === "course_grades" && op.type !== "delete" && op.id) {
+            notifyCourseGradesUpdated(env, String(op.id), ctx);
+          }
         }
 
         if (user && !user.isAnonymous) {

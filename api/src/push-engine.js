@@ -1,9 +1,12 @@
-// MUC CSAI Real Web Push Engine (RFC 8291 aes128gcm + RFC 8292 VAPID ES256 — Zero Dependencies)
-// Isolated D1 tables: push_vapid_keys (never accessible via /api/docs/*) & push_subscriptions
-
+// MUC CSAI Real Web Push Engine v17.5 (RFC 8291 aes128gcm + VAPID ES256 + 2000+ Chained Batch Dispatcher)
 const TE = new TextEncoder();
+const BATCH_SIZE = 35; // Safe under Cloudflare Workers 50-subrequest limit per invocation!
+const MAX_HOPS = 65;   // Up to 2,275 subscribers per course broadcast
+const DISPATCH_RELAY_URL = "https://muc-csai-student.pages.dev/api/push/dispatch-batch";
+
 let _pushTablesReady = false;
 let _vapidMemCache = null;
+const _gradePushDebounce = new Map();
 
 function u8ToB64Url(bytes) {
   let bin = "";
@@ -35,6 +38,12 @@ function concatU8(...arrs) {
 async function hmacSha256(keyBytes, dataBytes) {
   const k = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return new Uint8Array(await crypto.subtle.sign("HMAC", k, dataBytes));
+}
+
+async function signDispatchToken(env, tsStr, courseId, offset) {
+  const secret = String(env.JWT_SECRET || "muc-push-fallback");
+  const msg = `dispatch:${tsStr}:${courseId}:${offset}`;
+  return u8ToB64Url(await hmacSha256(TE.encode(secret), TE.encode(msg)));
 }
 
 export async function ensurePushTables(env) {
@@ -101,7 +110,6 @@ async function encryptWebPushPayload(plaintextStr, p256dhB64u, authB64u) {
 
   const ecdhBits = await crypto.subtle.deriveBits({ name: "ECDH", public: uaPublicKey }, asKeyPair.privateKey, 256);
   const ecdhSecret = new Uint8Array(ecdhBits);
-
   const salt = crypto.getRandomValues(new Uint8Array(16));
 
   const prkKey = await hmacSha256(authSecret, ecdhSecret);
@@ -166,13 +174,59 @@ export async function notifyStudent(env, studentId, payloadObj) {
   };
 }
 
+async function resolveCourseTargets(env, courseId) {
+  await ensurePushTables(env);
+  const subRows = await env.DB.prepare("SELECT * FROM push_subscriptions ORDER BY updated_at DESC").all();
+  const allSubs = subRows.results || [];
+  if (!allSubs.length) return [];
+
+  const cid = String(courseId || "").trim();
+  if (!cid) return allSubs;
+
+  const uniqueSids = [...new Set(allSubs.map((s) => String(s.student_id)))];
+  const enrolledSet = new Set();
+  for (let i = 0; i < uniqueSids.length; i += 40) {
+    const batch = uniqueSids.slice(i, i + 40);
+    const placeholders = batch.map(() => "?").join(",");
+    const stRows = await env.DB.prepare(
+      `SELECT id, data FROM docs WHERE col = 'students' AND id IN (${placeholders})`
+    ).bind(...batch).all();
+    for (const r of stRows.results || []) {
+      try {
+        const sd = JSON.parse(r.data || "{}");
+        const enr = Array.isArray(sd.enrolledCourses) ? sd.enrolledCourses.map(String) : [];
+        if (enr.includes(cid)) enrolledSet.add(String(r.id));
+      } catch {}
+    }
+  }
+  return allSubs.filter((s) => enrolledSet.has(String(s.student_id)));
+}
+
+async function dispatchBatchChunk(env, courseId, finalPayload, offset = 0, hop = 0) {
+  const targets = await resolveCourseTargets(env, courseId);
+  if (!targets.length || offset >= targets.length) return { sent: 0, total: targets.length, chained: false };
+
+  const slice = targets.slice(offset, offset + BATCH_SIZE);
+  const results = await Promise.all(slice.map((s) => sendWebPushToSub(env, s, finalPayload)));
+  const sent = results.filter((r) => r.ok).length;
+
+  const nextOffset = offset + BATCH_SIZE;
+  let chained = false;
+  if (nextOffset < targets.length && hop < MAX_HOPS) {
+    const tsStr = String(Date.now());
+    const sig = await signDispatchToken(env, tsStr, courseId, nextOffset);
+    await fetch(DISPATCH_RELAY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ courseId, payload: finalPayload, offset: nextOffset, hop: hop + 1, ts: tsStr, sig })
+    }).catch(() => {});
+    chained = true;
+  }
+  return { sent, total: targets.length, chained };
+}
+
 export async function notifyCourseStudents(env, courseId, payloadObj) {
   try {
-    await ensurePushTables(env);
-    const subRows = await env.DB.prepare("SELECT * FROM push_subscriptions").all();
-    const allSubs = subRows.results || [];
-    if (!allSubs.length) return { sent: 0, total: 0 };
-
     const cid = String(courseId || "").trim();
     let courseName = payloadObj.courseName || "";
     if (!courseName && cid) {
@@ -185,26 +239,6 @@ export async function notifyCourseStudents(env, courseId, payloadObj) {
       }
     }
 
-    const uniqueSids = [...new Set(allSubs.map((s) => String(s.student_id)))];
-    const enrolledSet = new Set();
-    for (let i = 0; i < uniqueSids.length; i += 40) {
-      const batch = uniqueSids.slice(i, i + 40);
-      const placeholders = batch.map(() => "?").join(",");
-      const stRows = await env.DB.prepare(
-        `SELECT id, data FROM docs WHERE col = 'students' AND id IN (${placeholders})`
-      ).bind(...batch).all();
-      for (const r of stRows.results || []) {
-        try {
-          const sd = JSON.parse(r.data || "{}");
-          const enr = Array.isArray(sd.enrolledCourses) ? sd.enrolledCourses.map(String) : [];
-          if (!cid || enr.includes(cid)) enrolledSet.add(String(r.id));
-        } catch {}
-      }
-    }
-
-    const targets = allSubs.filter((s) => enrolledSet.has(String(s.student_id)));
-    if (!targets.length) return { sent: 0, total: 0 };
-
     const finalPayload = {
       title: courseName && !String(payloadObj.title || "").includes(courseName)
         ? `${payloadObj.title} — ${courseName}`
@@ -215,24 +249,57 @@ export async function notifyCourseStudents(env, courseId, payloadObj) {
       ts: Date.now()
     };
 
-    let sent = 0;
-    for (let i = 0; i < targets.length; i += 20) {
-      const chunk = targets.slice(i, i + 20);
-      const res = await Promise.all(chunk.map((s) => sendWebPushToSub(env, s, finalPayload)));
-      sent += res.filter((r) => r.ok).length;
-    }
-    return { sent, total: targets.length };
+    return await dispatchBatchChunk(env, cid, finalPayload, 0, 0);
   } catch {
     return { sent: 0, total: 0 };
   }
 }
 
-export async function handlePushRoutes(request, env, path, getAuthUser, jsonRes) {
+export async function notifyCourseGradesUpdated(env, courseId, ctx) {
+  const cid = String(courseId || "").trim();
+  if (!cid) return;
+  const now = Date.now();
+  const last = _gradePushDebounce.get(cid) || 0;
+  if (now - last < 90 * 1000) return; // 90s debounce so rapid gradebook cell edits send 1 clean alert
+  _gradePushDebounce.set(cid, now);
+
+  const job = notifyCourseStudents(env, cid, {
+    title: "📊 تحديث في كشف الدرجات",
+    body: "تم رصد أو تحديث درجات أعمال السنة في هذا المقرر — اضغط للاطلاع فوراً.",
+    url: `/?go=grades&courseId=${encodeURIComponent(cid)}`,
+    tag: `grades-${cid}`
+  });
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
+  else job.catch(() => {});
+}
+
+export async function handlePushRoutes(request, env, path, getAuthUser, jsonRes, ctx) {
   if (!path.startsWith("/api/push/")) return null;
 
   if (path === "/api/push/vapid-public-key" && request.method === "GET") {
     const vapid = await getOrCreateVapidKeys(env);
     return jsonRes({ ok: true, publicKey: vapid.publicKey });
+  }
+
+  // Signed internal batch continuation for 2,000+ student courses (safe under 50-subrequest Worker cap)
+  if (path === "/api/push/dispatch-batch" && request.method === "POST") {
+    const body = await request.json().catch(() => ({}));
+    const courseId = String(body.courseId || "").trim();
+    const offset = Math.max(0, Number(body.offset) || 0);
+    const hop = Math.max(0, Number(body.hop) || 0);
+    const tsStr = String(body.ts || "");
+    const sig = String(body.sig || "");
+    if (!tsStr || Math.abs(Date.now() - Number(tsStr)) > 120000 || hop > MAX_HOPS) {
+      return jsonRes({ error: "Expired dispatch token" }, 403);
+    }
+    const expected = await signDispatchToken(env, tsStr, courseId, offset);
+    if (!sig || sig !== expected) {
+      return jsonRes({ error: "Invalid dispatch signature" }, 403);
+    }
+    const job = dispatchBatchChunk(env, courseId, body.payload || {}, offset, hop);
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
+    else await job;
+    return jsonRes({ ok: true, queuedOffset: offset });
   }
 
   if (path === "/api/push/subscribe" && request.method === "POST") {
@@ -290,7 +357,7 @@ export async function handlePushRoutes(request, env, path, getAuthUser, jsonRes)
       const r = await notifyCourseStudents(env, String(body.courseId), {
         title: body.title || "🔔 إشعار تجريبي — كلية الحاسبات (MUC)",
         body: body.body || "تم تفعيل نظام الإشعارات الفورية بنجاح على جهازك!",
-        url: "/"
+        url: body.url || `/?go=announcement&courseId=${encodeURIComponent(String(body.courseId))}`
       });
       return jsonRes({ ok: true, ...r });
     }
@@ -301,8 +368,8 @@ export async function handlePushRoutes(request, env, path, getAuthUser, jsonRes)
 
     const payload = {
       title: "🔔 إشعار فوري من بوابة جامعة مايو (MUC)",
-      body: "ممتاز! الإشعارات الفورية تعمل بنجاح على جهازك — ستصلك المحاضرات والإعلانات والدرجات فوراً.",
-      url: "/",
+      body: "ممتاز! الإشعارات الفورية تعمل بنجاح — اضغط هنا للانتقال مباشرة لمركز الإشعارات.",
+      url: "/?go=notifications",
       tag: "muc-push-test-" + Date.now()
     };
 
