@@ -516,7 +516,7 @@ function isLoggedInAdminUI() {
 }
 
 function mountAdminGeoWidget() {
-  if (!location.pathname.includes("admin")) return;
+  if (!document.getElementById("admin-app-view")) return;
 
   const syncVisibility = () => {
     const shouldShow = isLoggedInAdminUI();
@@ -577,7 +577,7 @@ window.CSAI_ANTI_CHEAT = {
 if (document.readyState === "loading") {
   
 function mountAdminDriveWidget() { // MUC_ADMIN_DRIVE_WIDGET_V1
-  if (!location.pathname.includes("admin")) return;
+  if (!document.getElementById("admin-app-view")) return;
   const ensureBtn = () => {
     const ok = isLoggedInAdminUI();
     let fab = document.getElementById("csai-admin-drive-fab");

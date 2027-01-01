@@ -4360,3 +4360,332 @@ body.theme-dark .mdw-pop-meta i { color: #E57A87; }
 }
 body.theme-dark .mdw-pop-btn.danger { color: #fca5a5; }
 
+
+
+
+/* ======================================================== */
+/* MUC_V163_GEO_CARDS_AND_PROFILE_SCREEN: Default Avatar + Geometric Course Cards + Dedicated Profile View */
+/* ======================================================== */
+@media (max-width: 820px) {
+  #muc-doc-bottomnav {
+    grid-template-columns: repeat(4, 1fr) !important;
+  }
+}
+
+/* Clean Topbar Circular Default Avatar (No text, no initials!) */
+.mdw-avatar-circle-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.15s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.mdw-avatar-circle-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(243, 210, 133, 0.8);
+  transform: translateY(-1px);
+}
+.mdw-avatar-circle-btn.active {
+  background: rgba(243, 210, 133, 0.26);
+  border-color: #f3d285;
+  box-shadow: 0 0 0 3px rgba(243, 210, 133, 0.22);
+}
+
+/* Clean Welcome Default Avatar Circle */
+.mdw-welcome-avatar-clean {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(122, 12, 22, 0.22);
+  background: linear-gradient(145deg, #f8edf0, #efe0e4);
+  color: #7A0C16;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.mdw-welcome-avatar-clean:hover {
+  transform: scale(1.04);
+  box-shadow: 0 6px 16px rgba(122, 12, 22, 0.16);
+}
+body.theme-dark .mdw-welcome-avatar-clean {
+  background: linear-gradient(145deg, #272B35, #1E2129);
+  border-color: rgba(229, 122, 135, 0.34);
+  color: #E57A87;
+}
+
+/* Full-Width Courses Grid + Geometric SVG Art Covers */
+.mdw-courses-full {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.mdw-courses-full .mdw-courses-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 18px;
+}
+.mdw-course-card {
+  border-radius: 20px !important;
+  overflow: hidden;
+  border: 1px solid var(--border-color, #e2e8f0) !important;
+  box-shadow: 0 3px 14px rgba(15, 23, 42, 0.05);
+}
+.mdw-course-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.11);
+}
+.mdw-course-cover {
+  position: relative;
+  min-height: 124px;
+  padding: 18px 20px 16px !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+.mdw-course-cover.c0 { background: linear-gradient(135deg, #7A0C16 0%, #48070E 100%) !important; }
+.mdw-course-cover.c1 { background: linear-gradient(135deg, #1E3A5F 0%, #0F2038 100%) !important; }
+.mdw-course-cover.c2 { background: linear-gradient(135deg, #14533C 0%, #0B3325 100%) !important; }
+.mdw-course-cover.c3 { background: linear-gradient(135deg, #4C1D7A 0%, #2B104A 100%) !important; }
+.mdw-course-cover.c4 { background: linear-gradient(135deg, #273755 0%, #162033 100%) !important; }
+.mdw-course-cover.c5 { background: linear-gradient(135deg, #164E63 0%, #0C2F3E 100%) !important; }
+
+.mdw-geo-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+.mdw-cover-content,
+.mdw-ws-hero-inner,
+.mdw-prof-hero-inner {
+  position: relative;
+  z-index: 1;
+}
+.mdw-ws-hero {
+  position: relative;
+  overflow: hidden;
+}
+.mdw-cover-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.mdw-cover-top-row .mdw-code-pill {
+  margin: 0 !important;
+  backdrop-filter: blur(6px);
+}
+.mdw-chip-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.mdw-info-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--bg-table-zebra, #f8fafc);
+  border: 1px solid var(--border-color, #e2e8f0);
+  color: var(--text-muted, #475569);
+}
+body.theme-dark .mdw-info-chip {
+  background: #20232A;
+  border-color: #2E323C;
+  color: #CBD2DC;
+}
+.mdw-foot-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(122, 12, 22, 0.09);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+.mdw-course-card:hover .mdw-foot-arrow {
+  transform: translateX(-2px);
+  background: rgba(122, 12, 22, 0.16);
+}
+body.theme-dark .mdw-foot-arrow {
+  background: rgba(229, 122, 135, 0.14);
+}
+
+/* Dedicated Doctor Profile Details Screen (#muc-doc-profile) */
+#muc-doc-profile {
+  display: none;
+}
+#muc-doc-profile.active {
+  display: block;
+}
+.mdw-prof-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.mdw-prof-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 22px 24px;
+  background: linear-gradient(135deg, #6E0B15 0%, #42070E 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+}
+.mdw-prof-identity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.mdw-prof-avatar-lg {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 2px solid rgba(243, 210, 133, 0.55);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  backdrop-filter: blur(8px);
+}
+.mdw-prof-role-pill {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(243, 210, 133, 0.22);
+  border: 1px solid rgba(243, 210, 133, 0.45);
+  color: #fde68a;
+  font-size: 11.5px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.mdw-prof-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.mdw-prof-email {
+  margin-top: 4px;
+  font-size: 13px;
+  color: rgba(255, 238, 240, 0.85);
+}
+.mdw-prof-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 18px;
+}
+.mdw-prof-card {
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 18px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+body.theme-dark .mdw-prof-card {
+  background: #1A1C21 !important;
+  border-color: #2B2F38 !important;
+}
+.mdw-prof-card h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+.mdw-prof-rows {
+  display: flex;
+  flex-direction: column;
+}
+.mdw-prof-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.mdw-prof-row:last-child { border-bottom: none; }
+.mdw-prof-row strong {
+  color: var(--text-main);
+  font-weight: 800;
+  text-align: end;
+}
+.mdw-prof-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.mdw-prof-courses-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mdw-prof-course-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  background: var(--bg-table-zebra, #f8fafc);
+  color: var(--text-main);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+.mdw-prof-course-row:hover {
+  border-color: var(--muc-primary, #7A0C16);
+  transform: translateY(-1px);
+}
+body.theme-dark .mdw-prof-course-row {
+  background: #20232A;
+  border-color: #2E323C;
+}
+.mdw-prof-course-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mdw-prof-ccode {
+  font-size: 11px;
+  font-weight: 800;
+  color: #7A0C16;
+}
+body.theme-dark .mdw-prof-ccode { color: #E57A87; }
+.mdw-prof-course-row small {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+

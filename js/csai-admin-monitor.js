@@ -294,7 +294,7 @@ function findExactMonitorPanel(cfTabBtn, tabBar) {
 }
 
 function initAdminMonitorTab() {
-  if (!location.pathname.includes("admin")) return;
+  if (!document.getElementById("admin-app-view")) return;
 
   if (!document.getElementById("csai-monitor-style")) {
     const st = document.createElement("style");

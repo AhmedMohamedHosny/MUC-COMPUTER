@@ -1421,7 +1421,7 @@ async function activateCourseContentView() {
 }
 
 function mountNativeTab() {
-  if (location.pathname.includes("admin")) return;
+  if (Boolean(document.getElementById("admin-app-view"))) return;
   const oldFab = document.getElementById("csai-doctor-lms-fab");
   if (oldFab) oldFab.remove();
 

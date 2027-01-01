@@ -62,7 +62,7 @@ document.addEventListener("click", async (e) => {
     bypassOnce = false;
     return;
   }
-  if (location.pathname.includes("admin") || isAdminUser()) return;
+  if (Boolean(document.getElementById("admin-app-view")) || isAdminUser()) return;
 
   const trigger = isExportTrigger(e.target);
   if (!trigger) return;

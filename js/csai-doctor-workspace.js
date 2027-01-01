@@ -1,11 +1,10 @@
-// MUC CSAI Doctor Portal — Flagship Workspace Shell & Doctor Profile (v16.2)
+// MUC CSAI Doctor Portal — Flagship Workspace Shell, Geometric Course Cards & Profile Screen (v16.3)
 (function () {
-  if (location.pathname.includes("admin")) return;
+  if (document.getElementById("admin-app-view")) return;
 
-  let wsMode = "home"; // home | schedule | settings | course
+  let wsMode = "home"; // home | schedule | settings | profile | course
   let activeCourseId = "";
   let activeCourseTab = "course-content"; // course-content | sheet | grades | course-mgmt
-  let profileMenuOpen = false;
 
   const isAr = () => {
     const hl = (document.documentElement.lang || "").toLowerCase();
@@ -15,6 +14,74 @@
   };
   const L = (ar, en) => (isAr() ? ar : en);
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  // Clean Default User Profile Silhouette SVG (replaces initials everywhere!)
+  const DEFAULT_AVATAR_SVG = (size = 22) => `
+    <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="8.2" r="4.1" fill="currentColor" opacity="0.95"/>
+      <path d="M4.5 20.2C4.5 16.4 7.8 13.8 12 13.8C16.2 13.8 19.5 16.4 19.5 20.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="currentColor" fill-opacity="0.22"/>
+    </svg>`;
+
+  // 6 Distinct Clean Geometric SVG Artworks for Course Cards & Hero Banners
+  const COURSE_GEO_SVGS = [
+    // 0: Concentric Orbital Rings & Nodes
+    `<svg class="mdw-geo-svg" viewBox="0 0 320 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <circle cx="275" cy="24" r="88" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+      <circle cx="275" cy="24" r="58" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <circle cx="275" cy="24" r="28" fill="rgba(255,255,255,0.09)"/>
+      <circle cx="217" cy="24" r="4" fill="rgba(243,210,133,0.75)"/>
+      <circle cx="242" cy="96" r="3.5" fill="rgba(255,255,255,0.55)"/>
+      <path d="M180 140 Q 240 85 320 112" fill="none" stroke="rgba(243,210,133,0.22)" stroke-width="1.5"/>
+    </svg>`,
+    // 1: Isometric Hexagonal Tech Grid
+    `<svg class="mdw-geo-svg" viewBox="0 0 320 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <g fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1.4">
+        <polygon points="260,12 292,30 292,66 260,84 228,66 228,30"/>
+        <polygon points="292,66 324,84 324,120 292,138 260,120 260,84"/>
+        <polygon points="228,66 260,84 260,120 228,138 196,120 196,84" fill="rgba(255,255,255,0.05)"/>
+        <polygon points="196,12 228,30 228,66 196,84 164,66 164,30" opacity="0.65"/>
+      </g>
+      <circle cx="260" cy="84" r="4" fill="rgba(243,210,133,0.8)"/>
+      <circle cx="228" cy="30" r="3" fill="rgba(255,255,255,0.6)"/>
+    </svg>`,
+    // 2: Faceted Geometric Diamonds & Prism Lines
+    `<svg class="mdw-geo-svg" viewBox="0 0 320 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <polygon points="265,6 318,59 265,112 212,59" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/>
+      <polygon points="265,26 298,59 265,92 232,59" fill="none" stroke="rgba(243,210,133,0.34)" stroke-width="1.4"/>
+      <polygon points="205,72 238,105 205,138 172,105" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.13)" stroke-width="1.2"/>
+      <line x1="150" y1="140" x2="290" y2="0" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+    </svg>`,
+    // 3: Architectural Layered Rounded Squares
+    `<svg class="mdw-geo-svg" viewBox="0 0 320 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <rect x="220" y="14" width="76" height="76" rx="18" transform="rotate(14 258 52)" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/>
+      <rect x="242" y="34" width="66" height="66" rx="16" transform="rotate(-10 275 67)" fill="none" stroke="rgba(243,210,133,0.32)" stroke-width="1.4"/>
+      <rect x="176" y="70" width="46" height="46" rx="12" transform="rotate(22 199 93)" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.13)" stroke-width="1.2"/>
+    </svg>`,
+    // 4: Minimalist Geometric Waves & Arcs
+    `<svg class="mdw-geo-svg" viewBox="0 0 320 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <path d="M150 140 C 190 90, 230 120, 270 65 C 292 34, 308 26, 325 22" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.6"/>
+      <path d="M175 140 C 215 95, 248 122, 286 76 C 304 52, 314 46, 325 44" fill="none" stroke="rgba(243,210,133,0.28)" stroke-width="1.5"/>
+      <path d="M205 140 C 238 106, 268 124, 302 88" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1.4"/>
+      <circle cx="270" cy="65" r="4.5" fill="rgba(243,210,133,0.8)"/>
+      <circle cx="218" cy="108" r="3" fill="rgba(255,255,255,0.55)"/>
+    </svg>`,
+    // 5: Precision Triangle Constellation
+    `<svg class="mdw-geo-svg" viewBox="0 0 320 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <polygon points="274,14 316,94 232,94" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/>
+      <polygon points="234,54 268,122 200,122" fill="none" stroke="rgba(243,210,133,0.3)" stroke-width="1.4"/>
+      <line x1="178" y1="30" x2="274" y2="14" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+      <circle cx="274" cy="14" r="3.5" fill="rgba(243,210,133,0.85)"/>
+      <circle cx="232" cy="94" r="3" fill="rgba(255,255,255,0.6)"/>
+      <circle cx="178" cy="30" r="2.8" fill="rgba(255,255,255,0.45)"/>
+    </svg>`
+  ];
+
+  function hashCourseIdx(seedStr) {
+    let h = 0;
+    const s = String(seedStr || "");
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h % COURSE_GEO_SVGS.length;
+  }
 
   function getUniqueCourses() {
     const raw = (window.AppState && Array.isArray(window.AppState.courses)) ? window.AppState.courses : [];
@@ -39,10 +106,7 @@
     const isTA = me.role === "ta";
     const roleLbl = isTA ? L("معيد / مدرس مساعد", "Teaching Assistant") : L("عضو هيئة تدريس", "Faculty Member");
     const dept = String(me.department || document.getElementById("sidebar-doctor-dept")?.textContent || L("كلية الحاسبات والذكاء الاصطناعي", "Computers & AI")).trim();
-    const cleanForInit = name.replace(/^(د\.|أ\.د\.|م\.|Dr\.|Prof\.|Eng\.)\s*/i, "").trim();
-    const parts = cleanForInit.split(/\s+/).filter(Boolean);
-    const initials = parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : (cleanForInit.slice(0, 2) || "DR").toUpperCase();
-    return { name, email, isTA, roleLbl, dept, initials };
+    return { name, email, isTA, roleLbl, dept };
   }
 
   function setWsActiveClasses(active, inCourse = false) {
@@ -82,64 +146,17 @@
       wsHead.id = "muc-course-ws-header";
       pageContent.insertBefore(wsHead, pageContent.firstChild);
     }
+    if (!document.getElementById("muc-doc-profile")) {
+      const prof = document.createElement("section");
+      prof.id = "muc-doc-profile";
+      pageContent.insertBefore(prof, pageContent.firstChild);
+    }
     if (!document.getElementById("muc-doc-home")) {
       const home = document.createElement("section");
       home.id = "muc-doc-home";
       pageContent.insertBefore(home, pageContent.firstChild);
     }
     return true;
-  }
-
-  function closeProfileMenu() {
-    profileMenuOpen = false;
-    document.getElementById("mdw-profile-pop")?.remove();
-  }
-
-  function toggleProfileMenu(anchorBtn) {
-    if (profileMenuOpen) { closeProfileMenu(); return; }
-    profileMenuOpen = true;
-    const doc = getDoctorProfile();
-    const coursesCnt = getUniqueCourses().length;
-
-    const pop = document.createElement("div");
-    pop.id = "mdw-profile-pop";
-    pop.dir = isAr() ? "rtl" : "ltr";
-    pop.innerHTML = `
-      <div class="mdw-pop-head">
-        <div class="mdw-pop-avatar">${esc(doc.initials)}</div>
-        <div style="min-width:0;flex:1;">
-          <div class="mdw-pop-name"><bdi>${esc(doc.name)}</bdi></div>
-          <div class="mdw-pop-role">${esc(doc.roleLbl)}</div>
-          ${doc.email ? `<div class="mdw-pop-email" dir="ltr">${esc(doc.email)}</div>` : ""}
-        </div>
-      </div>
-      <div class="mdw-pop-meta">
-        <span><i class="fa-solid fa-building-columns"></i> ${esc(doc.dept)}</span>
-        <span><i class="fa-solid fa-book-open"></i> ${coursesCnt} ${L("مقرر مسند", "assigned course(s)")}</span>
-      </div>
-      <div class="mdw-pop-actions">
-        <button type="button" id="mdw-pop-settings" class="mdw-pop-btn">
-          <i class="fa-solid fa-gear"></i> <span>${L("إعدادات الحساب", "Account Settings")}</span>
-        </button>
-        <button type="button" id="mdw-pop-logout" class="mdw-pop-btn danger">
-          <i class="fa-solid fa-right-from-bracket"></i> <span>${L("تسجيل الخروج", "Sign Out")}</span>
-        </button>
-      </div>
-    `;
-    document.body.appendChild(pop);
-
-    pop.querySelector("#mdw-pop-settings").onclick = () => { closeProfileMenu(); switchWorkspaceMode("settings"); };
-    pop.querySelector("#mdw-pop-logout").onclick = () => { closeProfileMenu(); document.getElementById("btn-logout")?.click(); };
-
-    setTimeout(() => {
-      const onOut = (ev) => {
-        if (!pop.contains(ev.target) && !anchorBtn.contains(ev.target)) {
-          closeProfileMenu();
-          document.removeEventListener("click", onOut, true);
-        }
-      };
-      document.addEventListener("click", onOut, true);
-    }, 10);
   }
 
   function renderNavBars() {
@@ -149,10 +166,14 @@
 
     const isDark = document.body.classList.contains("theme-dark") || localStorage.getItem("muc_theme") === "dark";
     const doc = getDoctorProfile();
-    const navItems = [
+    const topNavItems = [
       { key: "home", icon: "fa-house", label: L("الرئيسية", "Home") },
       { key: "schedule", icon: "fa-calendar-days", label: L("الجدول الأسبوعي", "Schedule") },
       { key: "settings", icon: "fa-gear", label: L("الإعدادات", "Settings") }
+    ];
+    const mobileNavItems = [
+      ...topNavItems,
+      { key: "profile", icon: "fa-user", label: L("حسابي", "Profile") }
     ];
     const activeKey = wsMode === "course" ? "home" : wsMode;
 
@@ -167,7 +188,7 @@
       </div>
 
       <nav class="mdw-nav-links">
-        ${navItems.map((n) => `
+        ${topNavItems.map((n) => `
           <button type="button" class="mdw-nav-btn ${activeKey === n.key ? "active" : ""}" data-mdw-nav="${n.key}">
             <i class="fa-solid ${n.icon}"></i>
             <span>${n.label}</span>
@@ -182,19 +203,14 @@
         <button id="mdw-theme-btn" type="button" class="mdw-pill-btn" title="${L("تبديل المظهر", "Toggle Theme")}">
           <i class="fa-solid ${isDark ? "fa-sun" : "fa-moon"}"></i>
         </button>
-        <button id="mdw-profile-btn" type="button" class="mdw-profile-pill" title="${esc(doc.name)}">
-          <span class="mdw-avatar-dot">${esc(doc.initials)}</span>
-          <span class="mdw-profile-meta">
-            <strong class="mdw-profile-name"><bdi>${esc(doc.name)}</bdi></strong>
-            <small class="mdw-profile-role">${esc(doc.roleLbl)}</small>
-          </span>
-          <i class="fa-solid fa-chevron-down" style="font-size:10px;opacity:0.75;"></i>
+        <button id="mdw-avatar-btn" type="button" class="mdw-avatar-circle-btn ${wsMode === "profile" ? "active" : ""}" title="${esc(doc.name)}" aria-label="${L("حساب الدكتور", "Doctor Profile")}">
+          ${DEFAULT_AVATAR_SVG(21)}
         </button>
       </div>
     `;
 
     bnav.dir = isAr() ? "rtl" : "ltr";
-    bnav.innerHTML = navItems.map((n) => `
+    bnav.innerHTML = mobileNavItems.map((n) => `
       <button type="button" class="mdw-bnav-btn ${activeKey === n.key ? "active" : ""}" data-mdw-nav="${n.key}">
         <i class="fa-solid ${n.icon}"></i>
         <span>${n.label}</span>
@@ -215,18 +231,13 @@
     };
     topbar.querySelector("#mdw-theme-btn").onclick = () => {
       document.getElementById("theme-toggle-btn")?.click();
-      // Immediately re-assert workspace classes so legacy sidebar can NEVER flash back!
       setWsActiveClasses(true, wsMode === "course");
       setTimeout(() => {
         setWsActiveClasses(true, wsMode === "course");
         renderNavBars();
       }, 30);
     };
-    const profBtn = topbar.querySelector("#mdw-profile-btn");
-    profBtn.onclick = (e) => {
-      e.stopPropagation();
-      toggleProfileMenu(profBtn);
-    };
+    topbar.querySelector("#mdw-avatar-btn").onclick = () => switchWorkspaceMode("profile");
   }
 
   function renderHomeScreen() {
@@ -241,7 +252,9 @@
     home.innerHTML = `
       <div class="mdw-welcome">
         <div class="mdw-welcome-left">
-          <div class="mdw-welcome-avatar">${esc(doc.initials)}</div>
+          <button type="button" id="mdw-welcome-avatar-go" class="mdw-welcome-avatar-clean" title="${L("عرض ملف الدكتور", "View Doctor Profile")}">
+            ${DEFAULT_AVATAR_SVG(26)}
+          </button>
           <div>
             <h1>${L("مرحباً،", "Welcome,")} <bdi>${esc(doc.name)}</bdi></h1>
             <p>${esc(todayStr)} · ${L("كلية الحاسبات والذكاء الاصطناعي — جامعة مايو بالقاهرة", "Faculty of Computers & AI — May University in Cairo")}</p>
@@ -253,84 +266,146 @@
         </button>
       </div>
 
-      <div class="mdw-home-layout">
-        <div class="mdw-courses-col">
-          <div class="mdw-sec-head" style="padding:0 4px;">
-            <h2><i class="fa-solid fa-book-open"></i> ${L(`مقرراتي الدراسية (${courses.length})`, `My Assigned Courses (${courses.length})`)}</h2>
-          </div>
-          ${courses.length === 0 ? `
-            <div class="mdw-empty-card">
-              <i class="fa-solid fa-spinner fa-spin" style="color:#b91c2c;margin-inline-end:8px;"></i>
-              ${L("جاري تحميل مقرراتك الدراسية...", "Loading your assigned courses...")}
-            </div>` : `
-            <div class="mdw-courses-grid">
-              ${courses.map((c, idx) => {
-                const stuCnt = getCourseStudentsCount(c);
-                const dayTxt = c.day || c.scheduleDay || L("جدول المقرر", "Course Schedule");
-                const type = doc.isTA ? "section" : "lecture";
-                const nextNum = typeof window.nextLectureNumber === "function" ? window.nextLectureNumber(c, type) : 1;
-                return `
-                  <article class="mdw-course-card" data-open-course="${esc(c.id)}">
-                    <div class="mdw-course-cover c${idx % 4}">
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-                        <span class="mdw-code-pill" style="margin:0;">${esc(c.courseCode || c.id)}</span>
+      <div class="mdw-courses-full">
+        <div class="mdw-sec-head" style="padding:0 4px;">
+          <h2><i class="fa-solid fa-book-open"></i> ${L(`مقرراتي الدراسية (${courses.length})`, `My Assigned Courses (${courses.length})`)}</h2>
+        </div>
+        ${courses.length === 0 ? `
+          <div class="mdw-empty-card">
+            <i class="fa-solid fa-spinner fa-spin" style="color:#b91c2c;margin-inline-end:8px;"></i>
+            ${L("جاري تحميل مقرراتك الدراسية...", "Loading your assigned courses...")}
+          </div>` : `
+          <div class="mdw-courses-grid">
+            ${courses.map((c, idx) => {
+              const stuCnt = getCourseStudentsCount(c);
+              const dayTxt = c.day || c.scheduleDay || L("جدول المقرر", "Course Schedule");
+              const type = doc.isTA ? "section" : "lecture";
+              const nextNum = typeof window.nextLectureNumber === "function" ? window.nextLectureNumber(c, type) : 1;
+              const patIdx = (hashCourseIdx(c.courseCode || c.id) + idx) % COURSE_GEO_SVGS.length;
+              return `
+                <article class="mdw-course-card" data-open-course="${esc(c.id)}">
+                  <div class="mdw-course-cover c${patIdx}">
+                    ${COURSE_GEO_SVGS[patIdx]}
+                    <div class="mdw-cover-content">
+                      <div class="mdw-cover-top-row">
+                        <span class="mdw-code-pill">${esc(c.courseCode || c.id)}</span>
                         <span class="mdw-next-pill">${doc.isTA ? L(`سكشن #${nextNum}`, `Sec #${nextNum}`) : L(`محاضرة #${nextNum}`, `Lec #${nextNum}`)}</span>
                       </div>
                       <h3 class="mdw-course-name"><bdi>${esc(c.courseName || c.name || c.id)}</bdi></h3>
                     </div>
-                    <div class="mdw-course-body">
-                      <div class="mdw-meta-row">
-                        <span><i class="fa-solid fa-location-dot mdw-ic"></i> ${esc(c.room || L("قاعة المقرر", "Lecture Hall"))}</span>
-                        <span><i class="fa-solid fa-user-group mdw-ic"></i> ${stuCnt} ${L("طالب", "students")}</span>
-                      </div>
-                      <div class="mdw-meta-row">
-                        <span><i class="fa-regular fa-calendar mdw-ic"></i> ${esc(dayTxt)}</span>
-                        <span>${esc(doc.roleLbl)}</span>
-                      </div>
-                      <div class="mdw-course-foot">
-                        <span>${L("دخول مساحة المقرر", "Open Course Workspace")}</span>
-                        <i class="fa-solid ${isAr() ? "fa-arrow-left" : "fa-arrow-right"}"></i>
-                      </div>
+                  </div>
+                  <div class="mdw-course-body">
+                    <div class="mdw-chip-meta-row">
+                      <span class="mdw-info-chip"><i class="fa-solid fa-location-dot mdw-ic"></i>${esc(c.room || L("قاعة المقرر", "Lecture Hall"))}</span>
+                      <span class="mdw-info-chip"><i class="fa-solid fa-user-group mdw-ic"></i>${stuCnt} ${L("طالب", "students")}</span>
+                      <span class="mdw-info-chip"><i class="fa-regular fa-calendar mdw-ic"></i>${esc(dayTxt)}</span>
                     </div>
-                  </article>`;
-              }).join("")}
-            </div>`}
-        </div>
-
-        <aside class="mdw-doc-side-card">
-          <div class="mdw-side-head">
-            <div class="mdw-side-avatar">${esc(doc.initials)}</div>
-            <div class="mdw-side-name"><bdi>${esc(doc.name)}</bdi></div>
-            <div class="mdw-side-role">${esc(doc.roleLbl)}</div>
-            ${doc.email ? `<div class="mdw-side-email" dir="ltr">${esc(doc.email)}</div>` : ""}
-          </div>
-          <div class="mdw-side-rows">
-            <div class="mdw-side-row">
-              <span><i class="fa-solid fa-building-columns mdw-ic"></i> ${L("الكلية / القسم", "Department")}</span>
-              <strong>${esc(doc.dept)}</strong>
-            </div>
-            <div class="mdw-side-row">
-              <span><i class="fa-solid fa-book-open mdw-ic"></i> ${L("المقررات المسندة", "Courses")}</span>
-              <strong>${courses.length}</strong>
-            </div>
-          </div>
-          <div class="mdw-side-btns">
-            <button type="button" id="mdw-side-settings" class="lms-btn" style="flex:1;">
-              <i class="fa-solid fa-gear"></i> ${L("الإعدادات", "Settings")}
-            </button>
-            <button type="button" id="mdw-side-logout" class="lms-btn danger-soft" style="flex:1;">
-              <i class="fa-solid fa-right-from-bracket"></i> ${L("خروج", "Sign Out")}
-            </button>
-          </div>
-        </aside>
+                    <div class="mdw-course-foot">
+                      <span>${L("دخول مساحة المقرر", "Open Course Workspace")}</span>
+                      <span class="mdw-foot-arrow"><i class="fa-solid ${isAr() ? "fa-arrow-left" : "fa-arrow-right"}"></i></span>
+                    </div>
+                  </div>
+                </article>`;
+            }).join("")}
+          </div>`}
       </div>
     `;
 
     home.querySelector("#mdw-open-sched-quick").onclick = () => switchWorkspaceMode("schedule");
-    home.querySelector("#mdw-side-settings").onclick = () => switchWorkspaceMode("settings");
-    home.querySelector("#mdw-side-logout").onclick = () => document.getElementById("btn-logout")?.click();
+    home.querySelector("#mdw-welcome-avatar-go").onclick = () => switchWorkspaceMode("profile");
     home.querySelectorAll("[data-open-course]").forEach((card) => {
       card.onclick = () => openCourseWorkspace(card.dataset.openCourse, "course-content");
+    });
+  }
+
+  function renderProfileScreen() {
+    const prof = document.getElementById("muc-doc-profile");
+    if (!prof) return;
+    prof.dir = isAr() ? "rtl" : "ltr";
+
+    const doc = getDoctorProfile();
+    const courses = getUniqueCourses();
+    const totalStudents = courses.reduce((sum, c) => sum + getCourseStudentsCount(c), 0);
+
+    prof.innerHTML = `
+      <div class="mdw-prof-wrap">
+        <div class="mdw-prof-hero">
+          ${COURSE_GEO_SVGS[0]}
+          <div class="mdw-prof-hero-inner">
+            <button type="button" id="mdw-prof-back" class="mdw-ws-back">
+              <i class="fa-solid ${isAr() ? "fa-arrow-right" : "fa-arrow-left"}"></i>
+              <span>${L("العودة للرئيسية", "Back to Home")}</span>
+            </button>
+            <div class="mdw-prof-identity">
+              <div class="mdw-prof-avatar-lg">${DEFAULT_AVATAR_SVG(46)}</div>
+              <div>
+                <span class="mdw-prof-role-pill">${esc(doc.roleLbl)}</span>
+                <h1 class="mdw-prof-name"><bdi>${esc(doc.name)}</bdi></h1>
+                ${doc.email ? `<div class="mdw-prof-email" dir="ltr">${esc(doc.email)}</div>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mdw-prof-grid">
+          <div class="mdw-prof-card">
+            <h3><i class="fa-solid fa-id-card mdw-ic"></i> ${L("بيانات عضو هيئة التدريس", "Faculty Account Details")}</h3>
+            <div class="mdw-prof-rows">
+              <div class="mdw-prof-row">
+                <span>${L("الاسم الكامل", "Full Name")}</span>
+                <strong><bdi>${esc(doc.name)}</bdi></strong>
+              </div>
+              <div class="mdw-prof-row">
+                <span>${L("الصفة الأكاديمية", "Academic Role")}</span>
+                <strong>${esc(doc.roleLbl)}</strong>
+              </div>
+              <div class="mdw-prof-row">
+                <span>${L("البريد الجامعي", "University Email")}</span>
+                <strong dir="ltr">${esc(doc.email || "—")}</strong>
+              </div>
+              <div class="mdw-prof-row">
+                <span>${L("الكلية / القسم", "Faculty / Department")}</span>
+                <strong>${esc(doc.dept)}</strong>
+              </div>
+              <div class="mdw-prof-row">
+                <span>${L("المقررات المسندة", "Assigned Courses")}</span>
+                <strong>${courses.length} ${L("مقرر", "course(s)")} · ${totalStudents} ${L("طالب", "student(s)")}</strong>
+              </div>
+            </div>
+            <div class="mdw-prof-actions">
+              <button type="button" id="mdw-prof-settings" class="lms-btn primary" style="flex:1;">
+                <i class="fa-solid fa-gear"></i> ${L("إعدادات الحساب وكلمة المرور", "Account Settings & Password")}
+              </button>
+              <button type="button" id="mdw-prof-logout" class="lms-btn danger-soft" style="flex:1;">
+                <i class="fa-solid fa-right-from-bracket"></i> ${L("تسجيل الخروج", "Sign Out")}
+              </button>
+            </div>
+          </div>
+
+          <div class="mdw-prof-card">
+            <h3><i class="fa-solid fa-book-open mdw-ic"></i> ${L(`المقررات المسندة (${courses.length})`, `Assigned Courses (${courses.length})`)}</h3>
+            <div class="mdw-prof-courses-list">
+              ${courses.length === 0 ? `<p style="color:var(--text-muted);font-size:13px;">${L("لا توجد مقررات مسندة حالياً.", "No assigned courses yet.")}</p>` :
+                courses.map((c) => `
+                  <button type="button" class="mdw-prof-course-row" data-prof-cid="${esc(c.id)}">
+                    <div>
+                      <span class="mdw-prof-ccode">${esc(c.courseCode || c.id)}</span>
+                      <strong><bdi>${esc(c.courseName || c.name || c.id)}</bdi></strong>
+                      <small>${esc(c.room || "")} · ${getCourseStudentsCount(c)} ${L("طالب", "students")}</small>
+                    </div>
+                    <i class="fa-solid ${isAr() ? "fa-chevron-left" : "fa-chevron-right"}"></i>
+                  </button>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    prof.querySelector("#mdw-prof-back").onclick = () => switchWorkspaceMode("home");
+    prof.querySelector("#mdw-prof-settings").onclick = () => switchWorkspaceMode("settings");
+    prof.querySelector("#mdw-prof-logout").onclick = () => document.getElementById("btn-logout")?.click();
+    prof.querySelectorAll("[data-prof-cid]").forEach((b) => {
+      b.onclick = () => openCourseWorkspace(b.dataset.profCid, "course-content");
     });
   }
 
@@ -348,6 +423,7 @@
     const nextNum = typeof window.nextLectureNumber === "function" ? window.nextLectureNumber(course, type) : 1;
     const typeLblAr = type === "lab" ? "معمل" : (type === "section" ? "سكشن" : "محاضرة");
     const typeLblEn = type === "lab" ? "Lab" : (type === "section" ? "Section" : "Lecture");
+    const patIdx = hashCourseIdx(course.courseCode || course.id);
 
     const tabs = [
       { key: "course-content", icon: "fa-folder-open", label: L("المحتوى والاختبارات", "Content & Quizzes") },
@@ -360,37 +436,40 @@
     head.classList.add("active");
     head.innerHTML = `
       <div class="mdw-ws-hero">
-        <div class="mdw-ws-hero-top">
-          <button id="mdw-ws-back" type="button" class="mdw-ws-back">
-            <i class="fa-solid ${isAr() ? "fa-arrow-right" : "fa-arrow-left"}"></i>
-            <span>${L("العودة لمقرراتي", "All Courses")}</span>
-          </button>
-          <div class="mdw-ws-cta-group">
-            <button type="button" class="mdw-ws-cta qr btn-start-direct-qr"
-              data-course-id="${esc(course.id)}"
-              data-type="${esc(type)}"
-              data-room="${esc(course.room || "")}"
-              data-group="">
-              <i class="fa-solid fa-qrcode"></i>
-              <span>${L(`ابدأ ${typeLblAr} #${nextNum} (QR)`, `Start ${typeLblEn} #${nextNum} (QR)`)}</span>
+        ${COURSE_GEO_SVGS[patIdx]}
+        <div class="mdw-ws-hero-inner">
+          <div class="mdw-ws-hero-top">
+            <button id="mdw-ws-back" type="button" class="mdw-ws-back">
+              <i class="fa-solid ${isAr() ? "fa-arrow-right" : "fa-arrow-left"}"></i>
+              <span>${L("العودة لمقرراتي", "All Courses")}</span>
             </button>
-            <button type="button" class="mdw-ws-cta off btn-start-offline"
-              data-course-id="${esc(course.id)}"
-              data-type="${esc(type)}"
-              data-room="${esc(course.room || "")}"
-              data-group="">
-              <i class="fa-solid fa-wifi"></i>
-              <span>${L(`بدون نت #${nextNum}`, `Offline #${nextNum}`)}</span>
-            </button>
+            <div class="mdw-ws-cta-group">
+              <button type="button" class="mdw-ws-cta qr btn-start-direct-qr"
+                data-course-id="${esc(course.id)}"
+                data-type="${esc(type)}"
+                data-room="${esc(course.room || "")}"
+                data-group="">
+                <i class="fa-solid fa-qrcode"></i>
+                <span>${L(`ابدأ ${typeLblAr} #${nextNum} (QR)`, `Start ${typeLblEn} #${nextNum} (QR)`)}</span>
+              </button>
+              <button type="button" class="mdw-ws-cta off btn-start-offline"
+                data-course-id="${esc(course.id)}"
+                data-type="${esc(type)}"
+                data-room="${esc(course.room || "")}"
+                data-group="">
+                <i class="fa-solid fa-wifi"></i>
+                <span>${L(`بدون نت #${nextNum}`, `Offline #${nextNum}`)}</span>
+              </button>
+            </div>
           </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <span class="mdw-code-pill" style="margin:0;">${esc(course.courseCode || course.id)}</span>
-          <h2 style="margin:0;font-size:20px;font-weight:900;color:#fff;"><bdi>${esc(course.courseName || course.name || course.id)}</bdi></h2>
-        </div>
-        <div style="font-size:12.5px;color:rgba(255,238,240,0.88);margin-top:6px;font-weight:600;">
-          <i class="fa-solid fa-location-dot"></i> ${esc(course.room || L("قاعة المقرر", "Main Hall"))} ·
-          <i class="fa-solid fa-user-group"></i> ${stuCnt} ${L("طالب مقيد", "enrolled students")}
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="mdw-code-pill" style="margin:0;">${esc(course.courseCode || course.id)}</span>
+            <h2 style="margin:0;font-size:20px;font-weight:900;color:#fff;"><bdi>${esc(course.courseName || course.name || course.id)}</bdi></h2>
+          </div>
+          <div style="font-size:12.5px;color:rgba(255,238,240,0.88);margin-top:6px;font-weight:600;">
+            <i class="fa-solid fa-location-dot"></i> ${esc(course.room || L("قاعة المقرر", "Main Hall"))} ·
+            <i class="fa-solid fa-user-group"></i> ${stuCnt} ${L("طالب مقيد", "enrolled students")}
+          </div>
         </div>
       </div>
 
@@ -437,14 +516,13 @@
 
   function openCourseWorkspace(courseId, tabKey = "course-content") {
     if (!ensureShellDOM()) return;
-    closeProfileMenu();
     wsMode = "course";
     activeCourseId = String(courseId);
     activeCourseTab = tabKey;
     setWsActiveClasses(true, true);
 
-    const home = document.getElementById("muc-doc-home");
-    if (home) home.classList.remove("active");
+    document.getElementById("muc-doc-home")?.classList.remove("active");
+    document.getElementById("muc-doc-profile")?.classList.remove("active");
     renderNavBars();
     renderCourseWorkspaceHeader();
 
@@ -461,20 +539,25 @@
 
   function switchWorkspaceMode(mode) {
     if (!ensureShellDOM()) return;
-    closeProfileMenu();
     wsMode = mode;
     setWsActiveClasses(true, false);
 
     const home = document.getElementById("muc-doc-home");
+    const prof = document.getElementById("muc-doc-profile");
     const wsHead = document.getElementById("muc-course-ws-header");
     if (wsHead) wsHead.classList.remove("active");
+    if (home) home.classList.remove("active");
+    if (prof) prof.classList.remove("active");
 
     if (mode === "home") {
       hideAllLegacyViews();
       if (home) home.classList.add("active");
       renderHomeScreen();
+    } else if (mode === "profile") {
+      hideAllLegacyViews();
+      if (prof) prof.classList.add("active");
+      renderProfileScreen();
     } else if (mode === "schedule") {
-      if (home) home.classList.remove("active");
       const dashNav = document.querySelector('.nav-item[data-view="dashboard"]');
       if (dashNav) dashNav.click();
       else {
@@ -487,7 +570,6 @@
         dashCardHead.appendChild(dayWrap);
       }
     } else if (mode === "settings") {
-      if (home) home.classList.remove("active");
       const setNav = document.querySelector('.nav-item[data-view="settings"]');
       if (setNav) setNav.click();
       else {
@@ -517,6 +599,10 @@
         hideAllLegacyViews();
         document.getElementById("muc-doc-home")?.classList.add("active");
         renderHomeScreen();
+      } else if (wsMode === "profile") {
+        hideAllLegacyViews();
+        document.getElementById("muc-doc-profile")?.classList.add("active");
+        renderProfileScreen();
       } else if (wsMode === "course") {
         renderCourseWorkspaceHeader();
       }

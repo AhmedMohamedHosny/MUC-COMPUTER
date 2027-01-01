@@ -899,7 +899,7 @@ loginForm.addEventListener("submit", async (e) => {
 	            if (isAdmin) {
 	                showToast("مرحباً بك يا مسؤول المنظومة. جاري تحويلك للوحة الإدارة...", "success");
 	                setTimeout(() => {
-	                    window.location.href = "admin.html";
+	                    window.location.href = "muc-ops-9x4k.html";
 	                }, 400);
 	                return;
 	            }

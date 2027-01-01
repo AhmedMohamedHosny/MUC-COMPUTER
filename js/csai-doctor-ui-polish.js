@@ -1,6 +1,6 @@
 // MUC CSAI Doctor Portal UI Polish & Full AR/EN Localization (v15.2 - Zero-Loop Engine)
 (function () {
-  if (location.pathname.includes("admin")) return;
+  if (Boolean(document.getElementById("admin-app-view"))) return;
 
   function isAr() {
     const hl = (document.documentElement.lang || "").toLowerCase();

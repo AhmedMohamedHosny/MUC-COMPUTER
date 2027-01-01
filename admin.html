@@ -369,7 +369,7 @@
             <form id="admin-login-form" style="text-align: inherit;">
                 <div class="form-row">
                     <label data-i18n="email">البريد الإلكتروني</label>
-                    <input type="email" id="admin-email" class="form-control" placeholder="csai.dean.admin@muc.edu.eg" required>
+                    <input type="email" id="admin-email" class="form-control" placeholder="name@muc.edu.eg" required>
                 </div>
                 <div class="form-row">
                     <label data-i18n="password">كلمة المرور</label>
@@ -1595,7 +1595,7 @@ document.getElementById("btn-remove-last-group")?.addEventListener("click", asyn
                 }
 
                 const cleanEmail = String(user.email || "").trim().toLowerCase();
-                const isSuperAdmin = ["csai.dean.admin@muc.edu.eg", "muc.dean.admin@muc.edu.eg", "admin@muc.edu.eg"].includes(cleanEmail);
+                const isSuperAdmin = user.role === "admin";
                 let role = isSuperAdmin ? "admin" : null;
 
                 try {

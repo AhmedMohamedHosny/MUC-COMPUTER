@@ -53,6 +53,16 @@ async function main() {
     if (fs.existsSync(path.join(ROOT, dir))) copyDir(path.join(ROOT, dir), path.join(DIST, dir));
   }
 
+
+  // 1.5 Secret Admin URL Hardening inside dist/: rename admin.html -> muc-ops-9x4k.html & bounce /admin(.html) to /
+  const distAdminOld = path.join(DIST, "admin.html");
+  const distAdminSecret = path.join(DIST, "muc-ops-9x4k.html");
+  if (fs.existsSync(distAdminOld)) {
+    fs.renameSync(distAdminOld, distAdminSecret);
+    fs.writeFileSync(path.join(DIST, "_redirects"), "/admin / 302\n/admin.html / 302\n/admin/* / 302\n", "utf8");
+    console.log("OK: Hardened Admin URL -> /muc-ops-9x4k.html (and redirected /admin.html -> /)");
+  }
+
   // 2) Bundle secondary add-ons into dist/js/addons.min.js (Minify + Mangle + Strip Console)
   const existingAddons = ADDON_SCRIPTS.filter((rel) => fs.existsSync(path.join(DIST, rel)));
   if (existingAddons.length > 0) {
