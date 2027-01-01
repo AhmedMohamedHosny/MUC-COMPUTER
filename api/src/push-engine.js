@@ -2,7 +2,7 @@
 const TE = new TextEncoder();
 const BATCH_SIZE = 35; // Safe under Cloudflare Workers 50-subrequest limit per invocation!
 const MAX_HOPS = 65;   // Up to 2,275 subscribers per course broadcast
-const DISPATCH_RELAY_URL = "https://muc-csai-student.pages.dev/api/push/dispatch-batch";
+const DEFAULT_STUDENT_ORIGIN = "https://muc-csai-student.pages.dev";
 
 let _pushTablesReady = false;
 let _vapidMemCache = null;
@@ -181,10 +181,13 @@ async function resolveCourseTargets(env, courseId) {
   if (!allSubs.length) return [];
 
   const cid = String(courseId || "").trim();
-  if (!cid) return allSubs;
+  if (!cid || cid === "ALL") return allSubs;
+
+  const isYearScope = cid.startsWith("YEAR:");
+  const targetYear = isYearScope ? cid.slice(5).trim() : "";
 
   const uniqueSids = [...new Set(allSubs.map((s) => String(s.student_id)))];
-  const enrolledSet = new Set();
+  const matchedSet = new Set();
   for (let i = 0; i < uniqueSids.length; i += 40) {
     const batch = uniqueSids.slice(i, i + 40);
     const placeholders = batch.map(() => "?").join(",");
@@ -194,12 +197,16 @@ async function resolveCourseTargets(env, courseId) {
     for (const r of stRows.results || []) {
       try {
         const sd = JSON.parse(r.data || "{}");
-        const enr = Array.isArray(sd.enrolledCourses) ? sd.enrolledCourses.map(String) : [];
-        if (enr.includes(cid)) enrolledSet.add(String(r.id));
+        if (isYearScope) {
+          if (String(sd.academicYear || "1") === targetYear) matchedSet.add(String(r.id));
+        } else {
+          const enr = Array.isArray(sd.enrolledCourses) ? sd.enrolledCourses.map(String) : [];
+          if (enr.includes(cid)) matchedSet.add(String(r.id));
+        }
       } catch {}
     }
   }
-  return allSubs.filter((s) => enrolledSet.has(String(s.student_id)));
+  return allSubs.filter((s) => matchedSet.has(String(s.student_id)));
 }
 
 async function dispatchBatchChunk(env, courseId, finalPayload, offset = 0, hop = 0) {
@@ -215,7 +222,8 @@ async function dispatchBatchChunk(env, courseId, finalPayload, offset = 0, hop =
   if (nextOffset < targets.length && hop < MAX_HOPS) {
     const tsStr = String(Date.now());
     const sig = await signDispatchToken(env, tsStr, courseId, nextOffset);
-    await fetch(DISPATCH_RELAY_URL, {
+    const relayBase = String(env.PUBLIC_STUDENT_URL || DEFAULT_STUDENT_ORIGIN).replace(/\/+$/, "");
+    await fetch(`${relayBase}/api/push/dispatch-batch`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ courseId, payload: finalPayload, offset: nextOffset, hop: hop + 1, ts: tsStr, sig })
@@ -229,7 +237,7 @@ export async function notifyCourseStudents(env, courseId, payloadObj) {
   try {
     const cid = String(courseId || "").trim();
     let courseName = payloadObj.courseName || "";
-    if (!courseName && cid) {
+    if (!courseName && cid && cid !== "ALL" && !cid.startsWith("YEAR:")) {
       const cRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'courses' AND id = ?").bind(cid).first().catch(() => null);
       if (cRow && cRow.data) {
         try {
@@ -382,6 +390,64 @@ export async function handlePushRoutes(request, env, path, getAuthUser, jsonRes,
 
     const r = await notifyStudent(env, studentId, payload);
     return jsonRes({ ok: r.sent > 0, ...r });
+  }
+
+  if (path === "/api/push/subscribers-summary" && request.method === "GET") {
+    const caller = await getAuthUser(request, env).catch(() => null);
+    if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+      return jsonRes({ error: "Admin or Coordinator access required." }, 403);
+    }
+    await ensurePushTables(env);
+    const subRows = await env.DB.prepare("SELECT student_id FROM push_subscriptions").all();
+    const subs = subRows.results || [];
+    const uniqueSids = [...new Set(subs.map((s) => String(s.student_id)))];
+    const byYear = { "1": 0, "2": 0, "3": 0, "4": 0 };
+    const stuYr = new Map();
+    for (let i = 0; i < uniqueSids.length; i += 40) {
+      const batch = uniqueSids.slice(i, i + 40);
+      const ph = batch.map(() => "?").join(",");
+      const stRows = await env.DB.prepare(`SELECT id, data FROM docs WHERE col = 'students' AND id IN (${ph})`).bind(...batch).all();
+      for (const r of stRows.results || []) {
+        try {
+          const sd = JSON.parse(r.data || "{}");
+          stuYr.set(String(r.id), String(sd.academicYear || "1"));
+        } catch {}
+      }
+    }
+    for (const s of subs) {
+      const y = stuYr.get(String(s.student_id)) || "1";
+      if (byYear[y] !== undefined) byYear[y]++;
+    }
+    return jsonRes({ ok: true, totalDevices: subs.length, uniqueStudents: uniqueSids.length, byYear });
+  }
+
+  if (path === "/api/push/broadcast" && request.method === "POST") {
+    const caller = await getAuthUser(request, env).catch(() => null);
+    if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+      return jsonRes({ error: "Admin or Coordinator access required." }, 403);
+    }
+    const body = await request.json().catch(() => ({}));
+    const rawScope = String(body.scope || "ALL").trim();
+    const title = String(body.title || "").trim().slice(0, 100);
+    const msgBody = String(body.body || "").trim().slice(0, 180);
+    if (!title || !msgBody) {
+      return jsonRes({ error: "Title and message body are required." }, 400);
+    }
+    let scopeKey = "ALL";
+    let targetUrl = "/?go=notifications";
+    if (/^YEAR:[1-4]$/.test(rawScope)) {
+      scopeKey = rawScope;
+    } else if (rawScope.startsWith("COURSE:") && rawScope.length > 7) {
+      scopeKey = rawScope.slice(7).trim();
+      targetUrl = `/?go=announcement&courseId=${encodeURIComponent(scopeKey)}`;
+    }
+    const res = await notifyCourseStudents(env, scopeKey, {
+      title,
+      body: msgBody,
+      url: targetUrl,
+      tag: `muc-bcast-${Date.now()}`
+    });
+    return jsonRes({ ok: true, scope: rawScope, ...res });
   }
 
   return null;
