@@ -714,14 +714,24 @@
     syncUserCard();
     refreshKpis();
 
-    const lateObs = new MutationObserver(() => {
+    const placeCmdBar = () => {
       const cmdBar = document.getElementById("ap-command-bar");
       if (cmdBar && cmdBar.parentNode !== content) {
         content.insertBefore(cmdBar, mainEl);
       }
       syncUserCard();
+    };
+    const lateObs = new MutationObserver(() => {
+      const cmdBar = document.getElementById("ap-command-bar");
+      if (cmdBar && cmdBar.parentNode !== content) {
+        content.insertBefore(cmdBar, mainEl);
+        lateObs.disconnect();
+      }
     });
-    lateObs.observe(appView, { childList: true, subtree: true });
+    lateObs.observe(appView, { childList: true });
+    setTimeout(placeCmdBar, 350);
+    setTimeout(placeCmdBar, 1200);
+    setTimeout(() => lateObs.disconnect(), 5000);
   }
 
   function syncUserCard() {
@@ -731,10 +741,16 @@
     const roleEl = document.getElementById("mas-role-pill");
     const avEl = document.getElementById("mas-avatar-ic");
     const rawLbl = (document.getElementById("admin-user-label")?.textContent || "").trim();
-    if (emailEl) emailEl.textContent = (payload && payload.email) || rawLbl || "admin@muc.edu.eg";
-    const isCoord = payload && String(payload.role || "").toLowerCase() === "coordinator";
-    if (roleEl) roleEl.textContent = isCoord ? L("\u0645\u0646\u0633\u0642 \u0627\u0644\u0645\u0646\u0638\u0648\u0645\u0629", "Coordinator") : L("\u0645\u0634\u0631\u0641 \u0639\u0627\u0645", "Super Admin");
-    if (avEl) avEl.innerHTML = isCoord ? '<i class="fa-solid fa-bolt"></i>' : '<i class="fa-solid fa-crown"></i>';
+    const nextEmail = (payload && payload.email) || rawLbl || "admin@muc.edu.eg";
+    if (emailEl && emailEl.textContent !== nextEmail) emailEl.textContent = nextEmail;
+    const isCoord = Boolean(payload && String(payload.role || "").toLowerCase() === "coordinator");
+    const nextRole = isCoord ? L("\u0645\u0646\u0633\u0642 \u0627\u0644\u0645\u0646\u0638\u0648\u0645\u0629", "Coordinator") : L("\u0645\u0634\u0631\u0641 \u0639\u0627\u0645", "Super Admin");
+    if (roleEl && roleEl.textContent !== nextRole) roleEl.textContent = nextRole;
+    const iconKey = isCoord ? "bolt" : "crown";
+    if (avEl && avEl.dataset.iconKey !== iconKey) {
+      avEl.dataset.iconKey = iconKey;
+      avEl.innerHTML = isCoord ? '<i class="fa-solid fa-bolt"></i>' : '<i class="fa-solid fa-crown"></i>';
+    }
   }
 
   const bootWatch = new MutationObserver(() => mountEnterpriseShell());
