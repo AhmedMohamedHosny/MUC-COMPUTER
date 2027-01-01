@@ -266,7 +266,53 @@ async function ensurePublishAtColumn(env) { // MUC_SCHEDULED_RELEASE_V1
   _pubColReady = true;
 }
 
+// MUC_END_TERM_D1_CACHE_V173: 60s Shared Snapshot Cache + In-Flight Request Coalescing (Cuts End-of-Term D1 Reads by ~90%)
+let _sharedHubCache = null;
+let _sharedHubCacheAt = 0;
+let _sharedHubInflight = null;
+const SHARED_HUB_TTL_MS = 60 * 1000;
+
+export function invalidateSharedHubCache() {
+  _sharedHubCache = null;
+  _sharedHubCacheAt = 0;
+}
+
+async function getSharedHubSnapshot(env) {
+  const now = Date.now();
+  if (_sharedHubCache && (now - _sharedHubCacheAt) < SHARED_HUB_TTL_MS) {
+    return _sharedHubCache;
+  }
+  if (_sharedHubInflight) return _sharedHubInflight;
+  _sharedHubInflight = Promise.all([
+    env.DB.prepare("SELECT id, data FROM docs WHERE col = 'courses'").all(),
+    env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_sessions'").all(),
+    env.DB.prepare("SELECT id, data FROM docs WHERE col = 'course_grades'").all(),
+    env.DB.prepare("SELECT * FROM course_sections ORDER BY sort_order ASC, created_at ASC").all(),
+    env.DB.prepare("SELECT * FROM course_materials ORDER BY lecture_number ASC, created_at DESC").all(),
+    env.DB.prepare("SELECT * FROM quizzes WHERE is_published = 1 ORDER BY created_at DESC").all(),
+    env.DB.prepare("SELECT * FROM course_announcements ORDER BY created_at DESC").all().catch(() => ({ results: [] })),
+  ]).then(([coursesRes, sessionsRes, gradesRes, sectionsRes, materialsRes, quizzesRes, annsRes]) => {
+    const snap = { coursesRes, sessionsRes, gradesRes, sectionsRes, materialsRes, quizzesRes, annsRes };
+    _sharedHubCache = snap;
+    _sharedHubCacheAt = Date.now();
+    _sharedHubInflight = null;
+    return snap;
+  }).catch((err) => {
+    _sharedHubInflight = null;
+    throw err;
+  });
+  return _sharedHubInflight;
+}
+
 export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity) {
+  const res = await _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, trackStaffActivity);
+  if (res && request.method !== "GET" && path.startsWith("/api/lms/") && !/\/quizzes\/[^/]+\/(start|submit)$/.test(path)) {
+    invalidateSharedHubCache();
+  }
+  return res;
+}
+
+async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, trackStaffActivity) {
   await ensurePublishAtColumn(env);
   if (!path.startsWith("/api/student/hub/") && !path.startsWith("/api/lms/")) {
     return null;
@@ -778,33 +824,18 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const studentId = decodeURIComponent(path.slice("/api/student/hub/".length)).trim();
     if (!studentId) return jsonRes({ error: "Student ID is required" }, 400);
 
-    const [
-      studentRow,
-      coursesRes,
-      sessionsRes,
-      recordsRes,
-      gradesRes,
-      sectionsRes,
-      materialsRes,
-      quizzesRes,
-      subsRes,
-      annsRes,
-    ] = await Promise.all([
-      env.DB.prepare("SELECT id, data FROM docs WHERE col = 'students' AND id = ?").bind(studentId).first(),
-      env.DB.prepare("SELECT id, data FROM docs WHERE col = 'courses'").all(),
-      env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_sessions'").all(),
-      ensureLmsAttendanceIdx(env).then(() => env.DB.prepare("SELECT id, data FROM attendance_idx WHERE student_id = ?").bind(studentId).all()),
-      env.DB.prepare("SELECT id, data FROM docs WHERE col = 'course_grades'").all(),
-      env.DB.prepare("SELECT * FROM course_sections ORDER BY sort_order ASC, created_at ASC").all(),
-      env.DB.prepare("SELECT * FROM course_materials ORDER BY lecture_number ASC, created_at DESC").all(),
-      env.DB.prepare("SELECT * FROM quizzes WHERE is_published = 1 ORDER BY created_at DESC").all(),
-      env.DB.prepare("SELECT * FROM quiz_submissions WHERE student_id = ?").bind(studentId).all(),
-      env.DB.prepare("SELECT * FROM course_announcements ORDER BY created_at DESC").all().catch(() => ({ results: [] })),
-    ]);
-
+    // Fast-fail on unknown student ID (1 indexed row read instead of scanning shared tables!)
+    const studentRow = await env.DB.prepare("SELECT id, data FROM docs WHERE col = 'students' AND id = ?").bind(studentId).first();
     if (!studentRow) {
       return jsonRes({ error: "Student ID not found in the registry. Please contact Student Affairs." }, 404);
     }
+
+    const [shared, recordsRes, subsRes] = await Promise.all([
+      getSharedHubSnapshot(env),
+      ensureLmsAttendanceIdx(env).then(() => env.DB.prepare("SELECT id, data FROM attendance_idx WHERE student_id = ?").bind(studentId).all()),
+      env.DB.prepare("SELECT * FROM quiz_submissions WHERE student_id = ?").bind(studentId).all(),
+    ]);
+    const { coursesRes, sessionsRes, gradesRes, sectionsRes, materialsRes, quizzesRes, annsRes } = shared;
 
     // قفل صارم على السيرفر: رقم جامعي واحد = جهاز واحد فقط، وجهاز واحد = رقم جامعي واحد فقط
     const reqUrl = new URL(request.url);

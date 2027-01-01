@@ -1,4 +1,4 @@
-import { handleLmsRoutes } from "./lms-routes.js";
+import { handleLmsRoutes, invalidateSharedHubCache } from "./lms-routes.js";
 function buildCorsHeaders(request) {
   const origin = request ? (request.headers.get("Origin") || "") : "";
   const allowed =
@@ -1360,6 +1360,7 @@ export default {
         )
           .bind(String(sessionId), String(courseId), pinSecret, geoEnforced ? 1 : 0, Date.now())
           .run();
+        invalidateSharedHubCache();
         await trackStaffActivity(env, caller, "SESSION_OPEN", "attendance_sessions", `بدء جلسة (${sessionId}) للمقرر (${courseId})`, { writes: 1, sessions: 1 }, request);
         return jsonRes({ ok: true, sessionId, geoEnforced: Boolean(geoEnforced) });
       }
@@ -2230,6 +2231,9 @@ export default {
         // Execute in chunks of 80 statements (safe D1 batch limit)
         for (let i = 0; i < stmts.length; i += 80) {
           await env.DB.batch(stmts.slice(i, i + 80));
+        }
+        if (ops.some((o) => ["courses", "attendance_sessions", "course_grades"].includes(String(o.col || "")))) {
+          invalidateSharedHubCache();
         }
 
         if (user && !user.isAnonymous) {
