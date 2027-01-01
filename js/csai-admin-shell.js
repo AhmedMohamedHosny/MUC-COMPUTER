@@ -473,6 +473,7 @@
   }
 
   async function refreshKpis() {
+    window.MUC_SHELL_REFRESH_KPIS = refreshKpis;
     const jwt = getJwt();
     if (!jwt) return;
     try {
