@@ -353,7 +353,9 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
   }
   if (path.match(/^\/api\/lms\/device-locks\/[^/]+$/) && request.method === "DELETE") {
     const caller = await getAuthUser(request, env);
-    if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+      return jsonRes({ error: "Admin or Coordinator access required to unlock student devices" }, 403);
+    }
     const sid = decodeURIComponent(path.split("/")[4]).trim();
     await env.DB.prepare("DELETE FROM student_device_locks WHERE student_id = ?").bind(sid).run();
     return jsonRes({ ok: true, unlockedStudentId: sid });
@@ -1196,6 +1198,11 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const matId = decodeURIComponent(path.split("/")[4]).trim();
+    const matRow = await env.DB.prepare("SELECT course_id FROM course_materials WHERE id = ?").bind(matId).first();
+    if (!matRow) return jsonRes({ error: "Material not found" }, 404);
+    if (!(await staffOwnsCourse(env, caller, matRow.course_id))) {
+      return jsonRes({ error: "Access denied: not your course" }, 403);
+    }
     const body = await request.json().catch(() => ({}));
     const publishAt = Number(body.publishAt) > 0 ? Number(body.publishAt) : 0;
     await env.DB.prepare("UPDATE course_materials SET publish_at = ? WHERE id = ?").bind(publishAt, matId).run();
@@ -1354,8 +1361,11 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const quizId = decodeURIComponent(path.split("/")[4]);
     const body = await request.json().catch(() => ({}));
-    const row = await env.DB.prepare("SELECT settings_json FROM quizzes WHERE id = ?").bind(quizId).first();
+    const row = await env.DB.prepare("SELECT course_id, settings_json FROM quizzes WHERE id = ?").bind(quizId).first();
     if (!row) return jsonRes({ error: "Quiz not found" }, 404);
+    if (!(await staffOwnsCourse(env, caller, row.course_id))) {
+      return jsonRes({ error: "Access denied: not your course" }, 403);
+    }
 
     if (typeof body.isPublished === "boolean") {
       await env.DB.prepare("UPDATE quizzes SET is_published = ? WHERE id = ?").bind(body.isPublished ? 1 : 0, quizId).run();
