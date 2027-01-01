@@ -21,7 +21,7 @@ function isAdminUser() {
   const u = getCurrentUser();
   if (!u) return false;
   const em = String(u.email || "").toLowerCase();
-  return u.role === "admin" || ["csai.dean.admin@muc.edu.eg", "muc.dean.admin@muc.edu.eg", "admin@muc.edu.eg"].includes(em);
+  return u.role === "admin";
 }
 
 function notifyGuard(msg, kind) {

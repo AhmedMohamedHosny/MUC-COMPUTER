@@ -593,8 +593,8 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const body = await request.json().catch(() => ({}));
     const sizeBytes = Number(body.sizeBytes) || 0;
-    if (sizeBytes > 10 * 1024 * 1024) {
-      return jsonRes({ error: "Direct database limit is 10 MB to protect storage. Please use Google Drive (15 GB) or External/YouTube Link." }, 413);
+    if (sizeBytes > 50 * 1024 * 1024) {
+      return jsonRes({ error: "الحد الأقصى لحجم الملف الواحد هو 50 ميجا (50 MB). للملفات الأكبر استخدم رابطاً سحابياً." }, 413);
     }
     const id = makeId("file");
     await env.DB.prepare(

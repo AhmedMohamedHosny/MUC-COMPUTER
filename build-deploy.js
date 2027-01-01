@@ -88,13 +88,17 @@ async function main() {
     }
 
     // Rewrite index.html inside dist/ to load ./js/addons.min.js instead of the 4 separate add-ons
-    let html = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+    for (const targetHtml of ["index.html", "muc-ops-9x4k.html"]) {
+      const targetPath = path.join(DIST, targetHtml);
+      if (!fs.existsSync(targetPath)) continue;
+      let html = fs.readFileSync(targetPath, "utf8");
     for (const rel of existingAddons) {
       const name = path.basename(rel).replace(".", "\\.");
       html = html.replace(new RegExp(`\\s*<script[^>]+src=["']\\.?\\/?(?:js\\/)?${name}[^"']*["'][^>]*><\\/script>`, "gi"), "");
     }
     html = html.replace("</body>", '<script defer src="./js/addons.min.js"></script>\n</body>');
-    fs.writeFileSync(path.join(DIST, "index.html"), html, "utf8");
+    fs.writeFileSync(targetPath, html, "utf8");
+    }
 
     // Rewrite sw.js inside dist/ so offline cache matches dist/js/addons.min.js (100% offline safe!)
     let sw = fs.readFileSync(path.join(DIST, "sw.js"), "utf8");

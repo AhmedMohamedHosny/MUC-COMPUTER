@@ -398,7 +398,7 @@ function openAddItemModal(section) {
           <div id="aim-dropzone" style="border:2px dashed #94a3b8;border-radius:12px;padding:22px 14px;text-align:center;background:#f8fafc;cursor:pointer;transition:all .15s;">
             <div style="font-size:26px;margin-bottom:4px;">📄</div>
             <div id="aim-drop-label" style="font-size:13px;font-weight:700;color:#0f172a;">Click to choose a file or drag & drop here</div>
-            <div style="font-size:11.5px;color:#64748b;margin-top:3px;">PDF, PPTX, DOCX, ZIP • Google Drive (15 GB Recommended) or Direct (up to <b>10 MB</b>) — Use YouTube Unlisted for large videos</div>
+            <div style="font-size:11.5px;color:#64748b;margin-top:3px;">PDF, PPTX, DOCX, ZIP — Max <b>50 MB</b> per file</div>
             <input id="aim-file-input" type="file" style="display:none;" />
           </div>
           ${storageCfg.gdriveBridgeUrl ? `
