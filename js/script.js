@@ -4594,7 +4594,7 @@ function setupUIControls() {
 	function applyTheme(theme) {
 	    AppState.currentTheme = theme;
 	    localStorage.setItem("muc_theme", theme);
-	    document.body.className = `theme-${theme}`;
+	    document.body.classList.remove("theme-light", "theme-dark"); document.body.classList.add(`theme-${theme}`);
 	    const icon = document.querySelector("#theme-toggle-btn i");
 	    if (icon) icon.className = theme === "light" ? "fa-solid fa-moon" : "fa-solid fa-sun";
 	}
