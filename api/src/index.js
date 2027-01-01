@@ -1,3 +1,4 @@
+import { handlePushRoutes } from "./push-engine.js";
 import { handleLmsRoutes, invalidateSharedHubCache } from "./lms-routes.js";
 function buildCorsHeaders(request) {
   const origin = request ? (request.headers.get("Origin") || "") : "";
@@ -781,7 +782,7 @@ function canWriteCol(user, col) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const corsHeaders = buildCorsHeaders(request);
     const jsonRes = (data, status = 200) =>
       new Response(JSON.stringify(data), {
@@ -2125,7 +2126,10 @@ export default {
       }
 
       // 6.8 LMS Routes (Student Course Hub + Lecture Materials + Online Quizzes)
-      const lmsResponse = await handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity);
+      const pushResponse = await handlePushRoutes(request, env, path, getAuthUser, jsonRes);
+      if (pushResponse) return pushResponse;
+
+      const lmsResponse = await handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity, ctx);
       if (lmsResponse) return lmsResponse;
 
       // 7. Generic Firestore-Compatible Document Engine (for Seamless Migration)

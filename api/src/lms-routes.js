@@ -1,3 +1,4 @@
+import { notifyCourseStudents } from "./push-engine.js";
 const MUC_LAT = 29.8437400;
 const MUC_LNG = 31.3613829;
 const MUC_RADIUS_M = 450;
@@ -304,16 +305,17 @@ async function getSharedHubSnapshot(env) {
   return _sharedHubInflight;
 }
 
-export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity) {
-  const res = await _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, trackStaffActivity);
+export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, trackStaffActivity, ctx) {
+  const res = await _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, trackStaffActivity, ctx);
   if (res && request.method !== "GET" && path.startsWith("/api/lms/") && !/\/quizzes\/[^/]+\/(start|submit)$/.test(path)) {
     invalidateSharedHubCache();
   }
   return res;
 }
 
-async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, trackStaffActivity) {
+async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, trackStaffActivity, ctx) {
   await ensurePublishAtColumn(env);
+  const bgPush = (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p); else Promise.resolve(p).catch(() => {}); };
   if (!path.startsWith("/api/student/hub/") && !path.startsWith("/api/lms/")) {
     return null;
   }
@@ -441,6 +443,12 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     ).bind(id, courseId, String(caller.uid || caller.email), docName || caller.email || "Faculty", title, msgBody, priority, Date.now()).run();
 
     await trackStaffActivity(env, caller, "ANNOUNCEMENT_ADD", "course_announcements", `Sent note (${title}) to ${courseId}`, { writes: 1 }, request);
+    bgPush(notifyCourseStudents(env, courseId, {
+      title: `📢 ${title}`,
+      body: msgBody,
+      url: "/",
+      tag: `ann-${id}`
+    }));
     return jsonRes({ ok: true, id });
   }
 
@@ -641,8 +649,8 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const body = await request.json().catch(() => ({}));
     const sizeBytes = Number(body.sizeBytes) || 0;
-    if (sizeBytes > 50 * 1024 * 1024) {
-      return jsonRes({ error: "الحد الأقصى لحجم الملف الواحد هو 50 ميجا (50 MB). للملفات الأكبر استخدم رابطاً سحابياً." }, 413);
+    if (sizeBytes > 35 * 1024 * 1024) {
+      return jsonRes({ error: "???? ?????? ???? ????? ?????? ?? 35 ???? (35 MB). ??????? ?????? ?????? ?????? ???????." }, 413);
     }
     const id = makeId("file");
     await env.DB.prepare(
@@ -1172,6 +1180,14 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     ).run();
 
     await trackStaffActivity(env, caller, "MATERIAL_ADD", "course_materials", `Uploaded (${title}) to ${courseId}`, { writes: 1 }, request);
+    if (!publishAt || publishAt <= Date.now()) {
+      bgPush(notifyCourseStudents(env, courseId, {
+        title: "📄 ملف جديد في المقرر",
+        body: `تم رفع: ${title}`,
+        url: "/",
+        tag: `mat-${id}`
+      }));
+    }
     return jsonRes({ ok: true, id, fileUrl });
   }
 
@@ -1384,6 +1400,14 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
 
     const gradeColId = await syncQuizColumnToGradebook(env, courseId, title, totalMarks, id);
     await trackStaffActivity(env, caller, "QUIZ_SAVE", "quizzes", `Saved quiz (${title}) + Gradebook col (${gradeColId})`, { writes: 2 }, request);
+    if (body.isPublished) {
+      bgPush(notifyCourseStudents(env, courseId, {
+        title: "📝 اختبار إلكتروني جديد",
+        body: `تم نشر اختبار: ${title}`,
+        url: "/",
+        tag: `quiz-${id}`
+      }));
+    }
     return jsonRes({ ok: true, id, totalMarks, gradeColId });
   }
 
@@ -1405,6 +1429,13 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
       const s = parseJsonSafe(row.settings_json, {});
       s.resultsReleased = body.resultsReleased;
       await env.DB.prepare("UPDATE quizzes SET settings_json = ? WHERE id = ?").bind(JSON.stringify(s), quizId).run();
+    }
+    if (body.isPublished === true) {
+      const qInfo = await env.DB.prepare("SELECT course_id, title FROM quizzes WHERE id = ?").bind(quizId).first().catch(() => null);
+      if (qInfo) bgPush(notifyCourseStudents(env, qInfo.course_id, { title: "📝 اختبار جديد متاح الآن", body: qInfo.title || "افتح بوابة الطالب لبدء الاختبار", url: "/", tag: `qpub-${quizId}` }));
+    } else if (body.resultsReleased === true) {
+      const qInfo = await env.DB.prepare("SELECT course_id, title FROM quizzes WHERE id = ?").bind(quizId).first().catch(() => null);
+      if (qInfo) bgPush(notifyCourseStudents(env, qInfo.course_id, { title: "📊 ظهرت درجات الاختبار", body: `تم إعلان نتائج: ${qInfo.title || "الاختبار"}`, url: "/", tag: `qres-${quizId}` }));
     }
     return jsonRes({ ok: true });
   }

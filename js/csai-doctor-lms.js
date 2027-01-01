@@ -129,24 +129,24 @@ function arrayBufferToBase64(bytes) {
 async function uploadFileSmart(courseId, file, destination, onProgress) {
   if (destination === "gdrive") {
     if (!storageCfg.gdriveBridgeUrl) throw new Error("Connect Google Drive first using the Cloud Storage button.");
-    if (file.size > 35 * 1024 * 1024) throw new Error("Google Apps Script bridge supports up to 35 MB direct upload. For larger videos, upload to Drive and paste the link.");
-    onProgress(20, "Encoding file for Google Drive...");
+    if (file.size > 35 * 1024 * 1024) throw new Error("الحد الأقصى لحجم الملف الواحد هو 35 ميجا (35 MB). للملفات الأكبر استخدم رابطاً خارجياً.");
+    onProgress(20, "جاري تجهيز الملف للرفع...");
     const buf = new Uint8Array(await file.arrayBuffer());
     const dataB64 = arrayBufferToBase64(buf);
-    onProgress(55, "Uploading directly to your Google Drive folder...");
+    onProgress(55, "جاري رفع الملف للسحابة الأكاديمية...");
     const res = await fetch(`${API}/api/lms/files/gdrive-upload`, {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ courseId, fileName: file.name, mimeType: file.type || "application/octet-stream", dataB64 })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Google Drive upload failed");
-    onProgress(100, "Saved to Google Drive!");
+    if (!res.ok) throw new Error(data.error || "تعذر رفع الملف، حاول مرة أخرى.");
+    onProgress(100, "تم رفع الملف بنجاح!");
     return { fileId: "", fileUrl: data.url };
   }
 
   // Default: Direct Cloudflare D1 Chunked Upload (up to 50 MB)
-  if (file.size > 50 * 1024 * 1024) throw new Error("Direct upload limit is 50 MB. For huge files, paste a Google Drive / YouTube link.");
+  if (file.size > 35 * 1024 * 1024) throw new Error("الحد الأقصى لحجم الملف الواحد هو 35 ميجا (35 MB). للملفات الأكبر استخدم رابطاً خارجياً.");
   const initRes = await fetch(`${API}/api/lms/files/init`, {
     method: "POST",
     headers: authHeaders(),
@@ -380,12 +380,12 @@ function openStorageSettingsModal() {
 function openAddItemModal(section) {
   const { body, close } = openCleanModal({
     title: `➕ Add Content to "${esc(section.title)}"`,
-    subtitle: "Upload directly from your computer/phone (up to 50 MB) or attach a cloud link.",
+    subtitle: "Upload directly from your computer/phone (up to 35 MB) or attach an external link.",
     maxWidth: 530,
     bodyHtml: `
       <div style="display:flex;gap:8px;margin-bottom:14px;">
-        <button id="aim-mode-file" type="button" style="flex:1;padding:9px;border-radius:8px;border:none;background:#7f1d1d;color:#fff;font-weight:700;cursor:pointer;">📁 Upload from Device (50 MB)</button>
-        <button id="aim-mode-link" type="button" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-weight:700;cursor:pointer;">🔗 Drive / YouTube / URL</button>
+        <button id="aim-mode-file" type="button" style="flex:1;padding:9px;border-radius:8px;border:none;background:#7f1d1d;color:#fff;font-weight:700;cursor:pointer;">📁 Upload from Device (35 MB)</button>
+        <button id="aim-mode-link" type="button" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-weight:700;cursor:pointer;">🔗 External Link / YouTube</button>
       </div>
 
       <div style="display:grid;gap:12px;">
@@ -398,7 +398,7 @@ function openAddItemModal(section) {
           <div id="aim-dropzone" style="border:2px dashed #94a3b8;border-radius:12px;padding:22px 14px;text-align:center;background:#f8fafc;cursor:pointer;transition:all .15s;">
             <div style="font-size:26px;margin-bottom:4px;">📄</div>
             <div id="aim-drop-label" style="font-size:13px;font-weight:700;color:#0f172a;">Click to choose a file or drag & drop here</div>
-            <div style="font-size:11.5px;color:#64748b;margin-top:3px;">PDF, PPTX, DOCX, ZIP — Max <b>50 MB</b> per file</div>
+            <div style="font-size:11.5px;color:#64748b;margin-top:3px;">PDF, PPTX, DOCX, ZIP — Max <b>35 MB</b> per file</div>
             <input id="aim-file-input" type="file" style="display:none;" />
           </div>
           ${storageCfg.gdriveBridgeUrl ? `
@@ -413,7 +413,7 @@ function openAddItemModal(section) {
         </div>
 
         <div id="aim-link-wrap" style="display:none;">
-          <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">External URL (Google Drive, OneDrive, YouTube, GitHub — Unlimited Size) *</label>
+          <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">External URL (YouTube, Cloud Link, GitHub — Unlimited Size) *</label>
           <input id="aim-url-input" type="url" placeholder="https://drive.google.com/file/d/..." style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;" />
         </div>
 
@@ -760,7 +760,7 @@ function openEditItemModal(mat) {
         <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:11px 12px;">
           <div style="font-size:12px;font-weight:800;margin-bottom:6px;">استبدال الملف أو الرابط (اختياري — اتركه فارغاً للإبقاء على الملف الحالي)</div>
           <input id="em-file" type="file" style="width:100%;font-size:12px;margin-bottom:8px;" />
-          <input id="em-url" type="url" placeholder="أو الصق رابط Drive / YouTube جديد..." style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;font-size:12.5px;" />
+          <input id="em-url" type="url" placeholder="أو الصق رابطاً خارجياً / YouTube جديد..." style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;color:#0f172a;background:#fff;font-size:12.5px;" />
           <div id="em-prog-wrap" style="display:none;margin-top:8px;">
             <div id="em-prog-txt" style="font-size:11.5px;font-weight:700;color:#7A0C16;margin-bottom:3px;">جاري رفع النسخة الجديدة...</div>
             <div style="height:6px;background:#e2e8f0;border-radius:999px;overflow:hidden;"><div id="em-prog-bar" style="height:100%;width:0%;background:#7A0C16;"></div></div>
@@ -842,7 +842,7 @@ function renderView() {
     const unlinkedMats = materialsCache.filter((m) => !m.section_id || !sectionsCache.some((s) => s.id === m.section_id));
     tabHtml = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
-        <div style="font-size:13px;color:#475569;">Manage course sections, hide/show sections for students, reorder, or upload files up to <b>50 MB</b> directly from your device.</div>
+        <div style="font-size:13px;color:#475569;">Manage course sections, hide/show sections for students, reorder, or upload files up to <b>35 MB</b> directly from your device.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="lms-storage-btn" type="button" style="display:none !important;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">
             ☁️ ${storageCfg.gdriveBridgeUrl ? "Google Drive Connected ✓" : "Cloud Storage (50MB / Drive)"}
