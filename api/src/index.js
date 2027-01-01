@@ -637,10 +637,13 @@ async function ensureOfflineAttTables(env) {
   if (_offAttReady) return;
   try {
     await env.DB.batch([
-      env.DB.prepare("CREATE TABLE IF NOT EXISTS offline_session_secrets (session_id TEXT PRIMARY KEY, course_id TEXT NOT NULL, course_name TEXT DEFAULT '', course_code TEXT DEFAULT '', lecture_number INTEGER NOT NULL DEFAULT 1, secret TEXT NOT NULL, started_at INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
-      env.DB.prepare("CREATE TABLE IF NOT EXISTS offline_pending_tickets (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, course_id TEXT NOT NULL, student_id TEXT NOT NULL, device_id TEXT NOT NULL, device_name TEXT DEFAULT '', token TEXT NOT NULL, lec INTEGER NOT NULL DEFAULT 1, scanned_at INTEGER NOT NULL, lat REAL, lng REAL, created_at INTEGER NOT NULL)"),
-      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_off_tkt_sess ON offline_pending_tickets(session_id)")
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS offline_session_secrets (session_id TEXT PRIMARY KEY, course_id TEXT NOT NULL, course_name TEXT DEFAULT '', course_code TEXT DEFAULT '', lecture_number INTEGER NOT NULL DEFAULT 1, secret TEXT DEFAULT '', pin_history TEXT DEFAULT '[]', started_at INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS offline_pending_tickets (id TEXT PRIMARY KEY, session_id TEXT DEFAULT '', course_id TEXT DEFAULT '', student_id TEXT NOT NULL, device_id TEXT NOT NULL, device_name TEXT DEFAULT '', token TEXT DEFAULT '', pin TEXT DEFAULT '', lec INTEGER NOT NULL DEFAULT 1, scanned_at INTEGER NOT NULL, lat REAL, lng REAL, created_at INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_off_tkt_sess ON offline_pending_tickets(session_id)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_off_tkt_pin ON offline_pending_tickets(pin)")
     ]);
+    await env.DB.prepare("ALTER TABLE offline_session_secrets ADD COLUMN pin_history TEXT DEFAULT '[]'").run().catch(() => {});
+    await env.DB.prepare("ALTER TABLE offline_pending_tickets ADD COLUMN pin TEXT DEFAULT ''").run().catch(() => {});
   } catch (_) {}
   _offAttReady = true;
 }
@@ -654,21 +657,95 @@ async function verifyOfflineQrToken(secret, sessionId, lec, token, scannedAtMs) 
   const cleanTok = String(token || "").trim().toLowerCase();
   if (!secret || !cleanTok) return false;
   const baseSlot = Math.floor(Number(scannedAtMs || Date.now()) / 10000);
-  for (let delta = -4; delta <= 4; delta++) {
+  for (let delta = -6; delta <= 6; delta++) {
     const expected = await computeOfflineQrHex(secret, `${sessionId}_${baseSlot + delta}_${lec}`);
     if (expected === cleanTok) return true;
   }
   return false;
 }
 
+function pinInSessionHistory(secRow, pin) {
+  const cleanPin = String(pin || "").replace(/\D/g, "");
+  if (cleanPin.length !== 6) return false;
+  try {
+    const arr = JSON.parse(secRow.pin_history || "[]");
+    return Array.isArray(arr) && arr.map(String).includes(cleanPin);
+  } catch {
+    return false;
+  }
+}
+
+async function findOfflineSessionForPin(env, pin, sessionIdHint = "") {
+  const cleanPin = String(pin || "").replace(/\D/g, "");
+  await ensureOfflineAttTables(env);
+
+  if (sessionIdHint) {
+    const byId = await env.DB.prepare("SELECT * FROM offline_session_secrets WHERE session_id = ?").bind(sessionIdHint).first();
+    if (byId) return byId;
+  }
+
+  if (cleanPin.length === 6) {
+    const pinDoc = await env.DB.prepare("SELECT data FROM docs WHERE col = 'attendance_pins' AND id = ?").bind(cleanPin).first();
+    if (pinDoc && pinDoc.data) {
+      try {
+        const pd = JSON.parse(pinDoc.data);
+        if (pd && pd.sessionId) {
+          return {
+            session_id: String(pd.sessionId),
+            course_id: String(pd.courseId || ""),
+            course_name: String(pd.courseName || ""),
+            lecture_number: Number(pd.lectureNumber) || 1,
+            secret: "",
+            pin_history: JSON.stringify([cleanPin])
+          };
+        }
+      } catch {}
+    }
+
+    const recentSecs = await env.DB.prepare("SELECT * FROM offline_session_secrets WHERE created_at >= ? ORDER BY created_at DESC LIMIT 80")
+      .bind(Date.now() - 72 * 3600 * 1000).all();
+    for (const row of recentSecs.results || []) {
+      if (pinInSessionHistory(row, cleanPin)) return row;
+    }
+
+    const recentSessDocs = await env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_sessions' ORDER BY updated_at DESC LIMIT 60").all();
+    for (const r of recentSessDocs.results || []) {
+      try {
+        const sd = JSON.parse(r.data || "{}");
+        const hist = Array.isArray(sd.pinHistory) ? sd.pinHistory.map(String) : [];
+        if (String(sd.activePinCode || "") === cleanPin || hist.includes(cleanPin)) {
+          return {
+            session_id: String(sd.sessionId || r.id),
+            course_id: String(sd.courseId || ""),
+            course_name: String(sd.courseName || ""),
+            lecture_number: Number(sd.lectureNumber) || 1,
+            secret: "",
+            pin_history: JSON.stringify([...new Set([...hist, cleanPin])])
+          };
+        }
+      } catch {}
+    }
+  }
+  return null;
+}
+
 async function finalizeOfflineTicket(env, secRow, tkt) {
-  const valid = await verifyOfflineQrToken(secRow.secret, tkt.session_id, tkt.lec || secRow.lecture_number || 1, tkt.token, tkt.scanned_at);
-  if (!valid) return { ok: false, reason: "INVALID_TOKEN" };
+  const cleanPin = String(tkt.pin || "").replace(/\D/g, "");
+  const byPin = pinInSessionHistory(secRow, cleanPin);
+  const byTok = !byPin && secRow.secret && tkt.token
+    ? await verifyOfflineQrToken(secRow.secret, secRow.session_id, tkt.lec || secRow.lecture_number || 1, tkt.token, tkt.scanned_at)
+    : false;
+  const byLegacyOffTok = !byPin && !byTok && String(tkt.token || "").startsWith("OFF_") && String(tkt.session_id || "") === String(secRow.session_id || "");
+
+  if (!byPin && !byTok && !byLegacyOffTok) return { ok: false, reason: "INVALID_TOKEN" };
 
   const cleanSid = String(tkt.student_id || "").trim();
-  const recId = `${tkt.session_id}_${cleanSid}`;
+  const sessId = String(secRow.session_id || tkt.session_id || "").trim();
+  const recId = `${sessId}_${cleanSid}`;
   const existingRec = await env.DB.prepare("SELECT id FROM docs WHERE col = 'attendance_records' AND id = ?").bind(recId).first();
-  if (existingRec) return { ok: true, alreadyRecorded: true, recordId: recId };
+  if (existingRec) {
+    return { ok: true, alreadyRecorded: true, recordId: recId, sessionId: sessId, courseId: secRow.course_id || tkt.course_id || "", courseName: secRow.course_name || "" };
+  }
 
   const stdRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'students' AND id = ?").bind(cleanSid).first();
   const stdData = stdRow ? JSON.parse(stdRow.data || "{}") : {};
@@ -678,9 +755,9 @@ async function finalizeOfflineTicket(env, secRow, tkt) {
     studentName: stdData.name || cleanSid,
     courseId: secRow.course_id || tkt.course_id || "",
     courseName: secRow.course_name || "",
-    sessionId: tkt.session_id,
+    sessionId: sessId,
     status: "Present",
-    method: "OFFLINE_QR",
+    method: byPin ? "OFFLINE_PIN" : "OFFLINE_QR",
     deviceId: tkt.device_id || "",
     deviceName: tkt.device_name || "",
     recordedAt: makeTimestampObj(recTime),
@@ -690,9 +767,9 @@ async function finalizeOfflineTicket(env, secRow, tkt) {
   const recJson = JSON.stringify(recordObj);
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES ('attendance_records', ?, ?, ?)").bind(recId, recJson, recTime),
-    env.DB.prepare("INSERT OR REPLACE INTO attendance_idx (id, session_id, course_id, student_id, data, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(recId, tkt.session_id, recordObj.courseId, cleanSid, recJson, recTime)
+    env.DB.prepare("INSERT OR REPLACE INTO attendance_idx (id, session_id, course_id, student_id, data, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(recId, sessId, recordObj.courseId, cleanSid, recJson, recTime)
   ]);
-  return { ok: true, recordId: recId, courseId: recordObj.courseId, courseName: recordObj.courseName, recordedAtMs: recTime };
+  return { ok: true, recordId: recId, sessionId: sessId, courseId: recordObj.courseId, courseName: recordObj.courseName, recordedAtMs: recTime };
 }
 
 function canReadCol(user, col, isSingleGet) {
@@ -1301,7 +1378,24 @@ export default {
 
       
 
-      // 6.1 Register Doctor's Offline Session Secret + Auto-Settle Pending Student Offline Tickets
+      // 6.0 Fast Check: Does a 6-digit PIN belong to an Offline Projector Session (no shape required)?
+      if (path.startsWith("/api/attendance/check-offline-pin/") && request.method === "GET") {
+        const pin = decodeURIComponent(path.slice("/api/attendance/check-offline-pin/".length)).replace(/\D/g, "");
+        if (pin.length !== 6) return jsonRes({ ok: true, isOfflinePin: false });
+        const secRow = await findOfflineSessionForPin(env, pin, "");
+        if (secRow) {
+          return jsonRes({
+            ok: true,
+            isOfflinePin: true,
+            sessionId: secRow.session_id,
+            courseId: secRow.course_id || "",
+            courseName: secRow.course_name || ""
+          });
+        }
+        return jsonRes({ ok: true, isOfflinePin: false });
+      }
+
+      // 6.1 Register Doctor's Offline Session (PIN History + Secret) & Auto-Settle Pending Student Tickets
       if (path === "/api/attendance/offline-session/register" && request.method === "POST") {
         const caller = await getAuthUser(request, env);
         if (!caller || caller.isAnonymous || !["admin", "doctor", "ta"].includes(caller.role)) {
@@ -1311,9 +1405,14 @@ export default {
         const sessionId = String(body.sessionId || "").trim();
         const courseId = String(body.courseId || "").trim();
         const secret = String(body.secret || "").trim();
+        const pinHistory = Array.isArray(body.pinHistory)
+          ? [...new Set(body.pinHistory.map((p) => String(p || "").replace(/\D/g, "")).filter((p) => p.length === 6))]
+          : [];
         const lectureNumber = Math.max(1, Number(body.lectureNumber) || 1);
         const startedAt = Number(body.startedAt) || Date.now();
-        if (!sessionId || !courseId || !secret) return jsonRes({ error: "Missing sessionId, courseId, or secret" }, 400);
+        if (!sessionId || !courseId || (!secret && pinHistory.length === 0)) {
+          return jsonRes({ error: "Missing sessionId, courseId, or PIN/secret data" }, 400);
+        }
 
         const allowed = await getAllowedCourseIdsForStaff(env, caller);
         if (allowed !== "ALL" && !allowed.has(courseId)) {
@@ -1321,23 +1420,43 @@ export default {
         }
 
         await ensureOfflineAttTables(env);
+        const existingSec = await env.DB.prepare("SELECT secret, pin_history FROM offline_session_secrets WHERE session_id = ?").bind(sessionId).first().catch(() => null);
+        const prevPins = existingSec && existingSec.pin_history ? (() => { try { return JSON.parse(existingSec.pin_history); } catch { return []; } })() : [];
+        const mergedPins = [...new Set([...prevPins, ...pinHistory])];
+        const finalSecret = secret || (existingSec && existingSec.secret) || "";
         const nowMs = Date.now();
-        await env.DB.prepare(
-          "INSERT OR REPLACE INTO offline_session_secrets (session_id, course_id, course_name, course_code, lecture_number, secret, started_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(sessionId, courseId, String(body.courseName || ""), String(body.courseCode || ""), lectureNumber, secret, startedAt, nowMs).run();
 
-        const pendingRes = await env.DB.prepare("SELECT * FROM offline_pending_tickets WHERE session_id = ?").bind(sessionId).all();
-        const secRow = { session_id: sessionId, course_id: courseId, course_name: String(body.courseName || ""), lecture_number: lectureNumber, secret };
+        await env.DB.prepare(
+          "INSERT OR REPLACE INTO offline_session_secrets (session_id, course_id, course_name, course_code, lecture_number, secret, pin_history, started_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(sessionId, courseId, String(body.courseName || ""), String(body.courseCode || ""), lectureNumber, finalSecret, JSON.stringify(mergedPins), startedAt, nowMs).run();
+
+        const secRow = {
+          session_id: sessionId,
+          course_id: courseId,
+          course_name: String(body.courseName || ""),
+          lecture_number: lectureNumber,
+          secret: finalSecret,
+          pin_history: JSON.stringify(mergedPins)
+        };
+
+        const allPending = await env.DB.prepare("SELECT * FROM offline_pending_tickets WHERE session_id = ? OR (pin != '' AND scanned_at >= ?)").bind(sessionId, startedAt - 12 * 3600 * 1000).all();
         let settled = 0;
-        for (const tkt of pendingRes.results || []) {
+        for (const tkt of allPending.results || []) {
+          const sameSess = tkt.session_id && tkt.session_id === sessionId;
+          const matchPin = tkt.pin && mergedPins.includes(String(tkt.pin));
+          if (!sameSess && !matchPin) continue;
           const r = await finalizeOfflineTicket(env, secRow, tkt);
-          if (r.ok) settled++;
-          await env.DB.prepare("DELETE FROM offline_pending_tickets WHERE id = ?").bind(tkt.id).run();
+          if (r.ok) {
+            settled++;
+            await env.DB.prepare("DELETE FROM offline_pending_tickets WHERE id = ?").bind(tkt.id).run();
+          } else if (sameSess) {
+            await env.DB.prepare("DELETE FROM offline_pending_tickets WHERE id = ?").bind(tkt.id).run();
+          }
         }
-        return jsonRes({ ok: true, sessionId, settledTickets: settled });
+        return jsonRes({ ok: true, sessionId, pinsCount: mergedPins.length, settledTickets: settled });
       }
 
-      // 6.2 Redeem Student Offline QR Ticket (Works whether student or doctor reconnects first!)
+      // 6.2 Redeem Student Offline Attendance Ticket (Supports 6-digit PIN AND QR Token, Online OR Offline Doctor!)
       if (path === "/api/attendance/offline-redeem" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
         const studentId = String(body.studentId || "").trim();
@@ -1346,10 +1465,11 @@ export default {
         const sessionId = String(body.sessionId || "").trim();
         const courseId = String(body.courseId || "").trim();
         const token = String(body.token || "").trim();
+        const pin = String(body.pin || "").replace(/\D/g, "").trim();
         const lec = Math.max(1, Number(body.lec) || 1);
         const scannedAt = Number(body.scannedAt) || Date.now();
 
-        if (!studentId || !sessionId || !token) {
+        if (!studentId || (!token && pin.length !== 6)) {
           return jsonRes({ error: "بيانات تذكرة الحضور الأوفلاين غير مكتملة." }, 400);
         }
 
@@ -1370,46 +1490,83 @@ export default {
         }
 
         await ensureOfflineAttTables(env);
-        const secRow = await env.DB.prepare("SELECT * FROM offline_session_secrets WHERE session_id = ?").bind(sessionId).first();
+        let secRow = await findOfflineSessionForPin(env, pin, sessionId);
+
+        if (!secRow && sessionId) {
+          const sDoc = await env.DB.prepare("SELECT data FROM docs WHERE col = 'attendance_sessions' AND id = ?").bind(sessionId).first();
+          if (sDoc && sDoc.data) {
+            try {
+              const sd = JSON.parse(sDoc.data);
+              secRow = {
+                session_id: sessionId,
+                course_id: String(sd.courseId || courseId || ""),
+                course_name: String(sd.courseName || ""),
+                lecture_number: Number(sd.lectureNumber) || lec,
+                secret: "",
+                pin_history: JSON.stringify(Array.isArray(sd.pinHistory) ? sd.pinHistory.map(String) : (pin ? [pin] : []))
+              };
+            } catch {}
+          }
+        }
+
+        if (!secRow && pin.length === 6) {
+          const onlineSecs = await env.DB.prepare("SELECT * FROM session_secrets WHERE created_at >= ?").bind(Date.now() - 6 * 3600 * 1000).all();
+          for (const os of onlineSecs.results || []) {
+            const pWin = Number(os.pin_window_ms) || PIN_WINDOW_MS;
+            const slot = Math.floor(scannedAt / pWin);
+            for (let d = -3; d <= 3; d++) {
+              const expPin = await computePinForSlot(os.pin_secret, slot + d);
+              if (expPin === pin) {
+                const sessDoc = await env.DB.prepare("SELECT data FROM docs WHERE col = 'attendance_sessions' AND id = ?").bind(os.session_id).first();
+                const sData = sessDoc ? JSON.parse(sessDoc.data || "{}") : {};
+                secRow = { session_id: os.session_id, course_id: os.course_id || sData.courseId || "", course_name: sData.courseName || "", lecture_number: 1, secret: "", pin_history: JSON.stringify([pin]) };
+                break;
+              }
+            }
+            if (secRow) break;
+          }
+        }
+
         if (secRow) {
           const res = await finalizeOfflineTicket(env, secRow, {
-            session_id: sessionId,
+            session_id: secRow.session_id,
             course_id: courseId || secRow.course_id,
             student_id: studentId,
             device_id: deviceId,
             device_name: deviceName,
             token,
+            pin,
             lec,
             scanned_at: scannedAt
           });
           if (!res.ok) {
-            return jsonRes({ error: "رمز الباركود الأوفلاين غير صالح أو منتهي الصلاحية." }, 400);
+            return jsonRes({ error: "رمز الحضور الأوفلاين غير صالح أو منتهي الصلاحية." }, 400);
           }
           return jsonRes({
             ok: true,
             status: "recorded",
             alreadyRecorded: Boolean(res.alreadyRecorded),
             recordId: res.recordId,
-            sessionId,
+            sessionId: res.sessionId,
             courseId: res.courseId || courseId,
             courseName: res.courseName || secRow.course_name || "",
             recordedAtMs: res.recordedAtMs || scannedAt,
-            message: res.alreadyRecorded ? "تم تسجيل حضورك مسبقاً في هذه المحاضرة." : "تم اعتماد حضورك الأوفلاين بنجاح!"
+            message: res.alreadyRecorded ? "تم تسجيل حضورك مسبقاً في هذه المحاضرة." : "تم رفع واعتماد حضورك بنجاح!"
           });
         }
 
-        const tktId = `${sessionId}_${studentId}`;
+        const tktId = `${sessionId || ("pin_" + pin)}_${studentId}`;
         await env.DB.prepare(
-          "INSERT OR REPLACE INTO offline_pending_tickets (id, session_id, course_id, student_id, device_id, device_name, token, lec, scanned_at, lat, lng, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(tktId, sessionId, courseId, studentId, deviceId, deviceName, token, lec, scannedAt, Number(body.lat) || null, Number(body.lng) || null, Date.now()).run();
+          "INSERT OR REPLACE INTO offline_pending_tickets (id, session_id, course_id, student_id, device_id, device_name, token, pin, lec, scanned_at, lat, lng, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tktId, sessionId, courseId, studentId, deviceId, deviceName, token, pin, lec, scannedAt, Number(body.lat) || null, Number(body.lng) || null, Date.now()).run();
 
         return jsonRes({
           ok: true,
           status: "queued_for_doctor",
-          sessionId,
+          sessionId: sessionId || ("pin_" + pin),
           courseId,
           recordedAtMs: scannedAt,
-          message: "تم رفع تذكرة حضورك الأوفلاين! سيُعتمد الحضور تلقائياً فور اتصال جهاز الدكتور بالإنترنت."
+          message: "تم رفع تذكرتك للسيرفر بنجاح! ستتحول إلى «حضر ✓» تلقائياً فور اتصال جهاز الدكتور بالإنترنت."
         });
       }
 

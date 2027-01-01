@@ -1891,41 +1891,68 @@ const isPraxis = String(course.id).toLowerCase().includes("praxis") || String(co
         const unifiedCourseName = isPraxis ? "Praxis Programming" : (cleanCourseNameForTA(course.courseName) || course.courseName);
         const unifiedCourseCode = isPraxis ? "PRAXIS" : (cleanCourseCodeForTA(course.courseCode) || course.courseCode);
 
-        const result = await createLectureSession({
-            courseId: course.id,
-            courseName: unifiedCourseName,
-            courseCode: unifiedCourseCode,
-            doctorId: me.uid,
-            doctorName: me.name || me.email,
-            hostRole: hostRole,
-            sessionType: finalType,
-            group: finalGroup,
-            slotId: slotId || "",
-            room: finalRoom,
-            lectureNumber: finalLectureNo,
-            totalEnrolled: actualEnrolledCount,
-            semester: CONFIG.semester.name,
-            lateThresholdMinutes: 9999
-        });
+        // MUC_REOPEN_SAME_COL_V157: Reuse existing sessionId when reopening a Held lecture (split lectures / 2 groups)
+        const existingHeld = (AppState.sessions || []).find(s =>
+            String(s.courseId) === String(course.id) &&
+            Number(s.lectureNumber) === Number(finalLectureNo) &&
+            String(s.sessionType || (s.hostRole === "ta" ? "section" : "lecture")) === String(finalType) &&
+            (!finalGroup || normalizeGroup(s.group) === finalGroup) &&
+            s.status !== "deleted"
+        );
 
+        let result;
         const nowSec = Math.floor(Date.now() / 1000);
         const todayStr = new Date().toLocaleDateString("en-CA");
 
-        AppState.sessions.push({
-            id: result.id,
-            sessionId: result.id,
-            courseId: course.id,
-            status: "active",
-            room: finalRoom,
-            lectureNumber: finalLectureNo,
-            semester: CONFIG.semester.name,
-            doctorId: me.uid,
-            hostRole: hostRole,
-            sessionType: finalType,
-            group: finalGroup,
-            startedAtDate: todayStr,
-            startTime: { seconds: nowSec }
-        });
+        if (existingHeld && existingHeld.id) {
+            const reuseToken = "REOPEN_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            existingHeld.status = "active";
+            existingHeld.room = finalRoom || existingHeld.room;
+            result = {
+                id: existingHeld.id,
+                initialToken: reuseToken,
+                writePromise: setDoc(doc(db, "attendance_sessions", existingHeld.id), {
+                    status: "active",
+                    room: finalRoom || existingHeld.room || "",
+                    currentToken: reuseToken,
+                    pinClosed: false,
+                    updatedAt: serverTimestamp()
+                }, { merge: true })
+            };
+        } else {
+            result = await createLectureSession({
+                courseId: course.id,
+                courseName: unifiedCourseName,
+                courseCode: unifiedCourseCode,
+                doctorId: me.uid,
+                doctorName: me.name || me.email,
+                hostRole: hostRole,
+                sessionType: finalType,
+                group: finalGroup,
+                slotId: slotId || "",
+                room: finalRoom,
+                lectureNumber: finalLectureNo,
+                totalEnrolled: actualEnrolledCount,
+                semester: CONFIG.semester.name,
+                lateThresholdMinutes: 9999
+            });
+
+            AppState.sessions.push({
+                id: result.id,
+                sessionId: result.id,
+                courseId: course.id,
+                status: "active",
+                room: finalRoom,
+                lectureNumber: finalLectureNo,
+                semester: CONFIG.semester.name,
+                doctorId: me.uid,
+                hostRole: hostRole,
+                sessionType: finalType,
+                group: finalGroup,
+                startedAtDate: todayStr,
+                startTime: { seconds: nowSec }
+            });
+        }
         localStorage.setItem("muc_offline_sessions", JSON.stringify(AppState.sessions));
 
 if (result.writePromise) {
