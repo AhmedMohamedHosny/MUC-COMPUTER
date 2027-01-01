@@ -4689,3 +4689,57 @@ body.theme-dark .mdw-prof-ccode { color: #E57A87; }
   color: var(--text-muted);
 }
 
+
+
+
+/* ======================================================== */
+/* MUC_V164_PROJECTOR_ZINDEX_AND_COLLAPSE: Keep QR Projector Above Topbar + Doctor Section Accordion Chevron */
+/* ======================================================== */
+.fullscreen-modal,
+#qr-session-modal:not(.d-none),
+#offline-projector-modal:not(.d-none),
+#modal-qr-fullscale:not(.d-none) {
+  z-index: 3000 !important;
+}
+#modal-select-lecture-number,
+#modal-choose-offline-type,
+#custom-confirm-modal {
+  z-index: 3500 !important;
+}
+#toast-container {
+  z-index: 4000 !important;
+}
+
+.doc-sec-chev {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(122, 12, 22, 0.22);
+  background: rgba(122, 12, 22, 0.08);
+  color: #7A0C16;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
+}
+.doc-sec-chev:hover {
+  background: rgba(122, 12, 22, 0.16);
+}
+.doc-sec-chev svg {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.doc-sec-chev.collapsed svg {
+  transform: rotate(-90deg);
+}
+[dir="rtl"] .doc-sec-chev.collapsed svg {
+  transform: rotate(90deg);
+}
+body.theme-dark .doc-sec-chev {
+  background: rgba(229, 122, 135, 0.14);
+  border-color: rgba(229, 122, 135, 0.28);
+  color: #E57A87 !important;
+}
+

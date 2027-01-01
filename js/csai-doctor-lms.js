@@ -6,6 +6,7 @@ let coursesCache = [];
 let selectedCourseId = "";
 let activeSubTab = "sections";
 let sectionsCache = [];
+const collapsedDocSecs = new Set();
 let materialsCache = [];
 let quizzesCache = [];
 let announcementsCache = [];
@@ -855,11 +856,17 @@ function renderView() {
           const isQuizSec = sec.section_type === "quizzes";
           const secItems = materialsCache.filter((m) => m.section_id === sec.id);
           const visible = Number(sec.is_visible) !== 0;
+          const isCollapsed = collapsedDocSecs.has(String(sec.id));
+          const itemsCnt = isQuizSec ? quizzesCache.filter((q) => q.isPublished).length : secItems.length;
           return `
             <div style="background:#ffffff;color:#0f172a;border:1.5px solid ${visible ? "#e2e8f0" : "#fca5a5"};border-radius:12px;overflow:hidden;">
-              <div style="padding:13px 18px;background:${visible ? "#f8fafc" : "#fef2f2"};border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                <div style="display:flex;align-items:center;gap:10px;">
+              <div style="padding:13px 18px;background:${visible ? "#f8fafc" : "#fef2f2"};border-bottom:${isCollapsed ? "none" : "1px solid #e2e8f0"};display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                <div class="doc-sec-toggle-area" data-secid="${esc(sec.id)}" style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;">
+                  <button type="button" class="doc-sec-chev ${isCollapsed ? "collapsed" : ""}" data-secid="${esc(sec.id)}" title="طي / فتح القسم" aria-expanded="${!isCollapsed}">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                  </button>
                   <span style="font-size:16px;font-weight:800;color:#0f172a;">${isQuizSec ? "📝" : "📂"} ${esc(sec.title)}</span>
+                  <span style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:rgba(122,12,22,0.1);color:#7A0C16;">${itemsCnt}</span>
                   <span style="font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;background:${visible ? "#dcfce7" : "#fee2e2"};color:${visible ? "#166534" : "#b91c1c"};">
                     ${visible ? "👁️ Visible to Students" : "🙈 Hidden from Students"}
                   </span>
@@ -875,7 +882,7 @@ function renderView() {
                   <button type="button" class="sec-delete" data-secid="${esc(sec.id)}" data-title="${esc(sec.title)}" style="background:#fee2e2;color:#b91c1c;border:none;padding:6px 10px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;">🗑️ Delete</button>
                 </div>
               </div>
-              <div style="padding:12px 18px;background:#fff;color:#0f172a;">
+              <div style="padding:12px 18px;background:#fff;color:#0f172a;${isCollapsed ? "display:none;" : ""}">
                 ${isQuizSec
                   ? `<div style="font-size:13px;color:#475569;">Displays published <b>Online Quizzes (${quizzesCache.filter((q) => q.isPublished).length})</b> to students. Click <b>Hide</b> to conceal Online Quizzes from the course stream.</div>`
                   : secItems.length === 0
@@ -1121,6 +1128,16 @@ function renderView() {
     container.querySelectorAll(".sec-goto-quizzes").forEach((b) => b.onclick = () => { activeSubTab = "quizzes"; renderView(); });
 
     // Hide / Show — FIXED with POST endpoint + instant feedback
+    container.querySelectorAll(".doc-sec-toggle-area").forEach((area) => {
+      area.onclick = () => {
+        const sid = String(area.dataset.secid || "");
+        if (!sid) return;
+        if (collapsedDocSecs.has(sid)) collapsedDocSecs.delete(sid);
+        else collapsedDocSecs.add(sid);
+        renderView();
+      };
+    });
+
     container.querySelectorAll(".sec-toggle-vis").forEach((b) => b.onclick = async () => {
       const nextVis = b.dataset.vis !== "1";
       b.disabled = true;

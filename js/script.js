@@ -1916,7 +1916,7 @@ const isPraxis = String(course.id).toLowerCase().includes("praxis") || String(co
                     room: finalRoom || existingHeld.room || "",
                     currentToken: reuseToken,
                     pinClosed: false,
-                    updatedAt: serverTimestamp()
+                    updatedAt: Timestamp.now()
                 }, { merge: true })
             };
         } else {
@@ -4481,12 +4481,29 @@ if (pts && !isNaN(parseFloat(pts))) {
 	            document.getElementById("qr-present-count").innerText = newCount;
 	            document.getElementById("qr-attendance-rate").innerText = `${rate}%`;
 	
-	            // إزالة حالة الانتظار ورسم الكارت في أول القائمة
+	            // إزالة حالة الانتظار ورسم الكارت في أول القائمة فوراً بدون انتظار دورة التحديث (0ms + 0 D1 reads)
 	            const stream = document.getElementById("qr-live-stream-list");
-	            const emptyState = stream.querySelector(".empty-state-live");
+	            const emptyState = stream && stream.querySelector(".empty-state-live");
 	            if (emptyState) emptyState.remove();
-	
-// إعادة رسم القائمة فوراً بالترقيم المظبوط والتصميم الجديد
+	            if (stream && !stream.querySelector(`.live-student-pill[data-sid="${CSS.escape(String(student.studentId))}"]`)) {
+	                const safeName = escapeHtml(student.name || "Student");
+	                const safeId = escapeHtml(student.studentId || "");
+	                const pill = document.createElement("div");
+	                pill.className = "live-student-pill";
+	                pill.dataset.sid = safeId;
+	                pill.title = `${safeName} (${safeId})`;
+	                pill.innerHTML = `
+	                    <span class="live-std-num">${newCount}</span>
+	                    <i class="fa-solid fa-user live-std-icon"></i>
+	                    <div class="live-std-info" style="min-width: 0; flex: 1;">
+	                        <span class="live-std-name" dir="auto" style="display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; font-weight: 700;">${safeName}</span>
+	                        <span class="live-std-id" style="display: block; font-family: monospace; font-size: 11px; opacity: 0.8;">${safeId}</span>
+	                    </div>
+	                    <button type="button" class="btn-cancel-live-attendance" data-sid="${safeId}" data-sname="${safeName}" title="${isEn ? "Cancel Attendance" : "إلغاء التحضير"}">
+	                        <i class="fa-solid fa-xmark"></i>
+	                    </button>`;
+	                stream.insertBefore(pill, stream.firstChild);
+	            }
 	
 	            showToast(isEn ? `✅ Student (${student.name}) checked in successfully!` : `✅ تم تحضير الطالب (${student.name}) بنجاح!`, "success");
 	            quickInput.value = "";
