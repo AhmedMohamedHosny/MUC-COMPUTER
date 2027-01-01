@@ -276,7 +276,7 @@
     setVariant(root.querySelector("#ann-send-btn"), "primary");
 
     root.querySelectorAll(".sec-add-item, .sec-goto-quizzes").forEach((b) => setVariant(b, "sm primary"));
-    root.querySelectorAll(".sec-rename, .sec-move-up, .sec-move-dn, .qz-toggle-pub").forEach((b) => setVariant(b, "sm neutral"));
+    root.querySelectorAll(".sec-rename, .sec-move-up, .sec-move-dn, .qz-toggle-pub, .mat-edit-btn").forEach((b) => setVariant(b, "sm neutral"));
     root.querySelectorAll(".sec-toggle-vis").forEach((b) => setVariant(b, b.dataset.vis === "1" ? "sm neutral" : "sm ok-soft"));
     root.querySelectorAll(".qz-toggle-res").forEach((b) => setVariant(b, "sm primary"));
     root.querySelectorAll(".qz-export, .mat-pubnow-btn").forEach((b) => setVariant(b, "sm ok-soft"));

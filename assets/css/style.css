@@ -4743,3 +4743,278 @@ body.theme-dark .doc-sec-chev {
   color: #E57A87 !important;
 }
 
+
+
+
+/* ======================================================== */
+/* MUC_V167_LUXURY_DARK_MODE: Flagship 4-Layer Obsidian Dark Theme + Jewel-Toned Badges + Zero Unreadable Text */
+/* ======================================================== */
+body.theme-dark,
+[data-theme="dark"] {
+  --bg-base: #0E1014 !important;
+  --bg-surface: #15181E !important;
+  --bg-card: #1B1F27 !important;
+  --bg-elevated: #222732 !important;
+  --bg-table-header: #13161C !important;
+  --bg-table-zebra: #191D25 !important;
+  --bg-table-hover: #232834 !important;
+  --border-color: #262B36 !important;
+  --border-cell: #222733 !important;
+  --text-main: #EEF1F6 !important;
+  --text-muted: #9AA3B2 !important;
+  --text-sub: #9AA3B2 !important;
+  --text-subtle: #7A8394 !important;
+  --muc-primary: #B21E30 !important;
+  --primary: #B21E30 !important;
+  --muc-accent: #DFB562 !important;
+  background-color: #0E1014 !important;
+  color: #EEF1F6 !important;
+  color-scheme: dark;
+}
+
+/* Smooth Dark Scrollbars */
+body.theme-dark ::-webkit-scrollbar { width: 8px; height: 8px; }
+body.theme-dark ::-webkit-scrollbar-track { background: #12151B; }
+body.theme-dark ::-webkit-scrollbar-thumb { background: #2E3442; border-radius: 999px; }
+body.theme-dark ::-webkit-scrollbar-thumb:hover { background: #41495C; }
+
+/* Layer 1 -> Layer 2: Main Outer Containers */
+body.theme-dark #muc-doc-topbar {
+  background: linear-gradient(135deg, #43080F 0%, #5D0D17 55%, #34060B 100%) !important;
+  border-bottom: 1px solid rgba(223, 181, 98, 0.28) !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.48) !important;
+}
+body.theme-dark .mdw-welcome,
+body.theme-dark .section-card,
+body.theme-dark #csai-course-content-root > div,
+body.theme-dark #view-course-mgmt .section-card,
+body.theme-dark .mdw-prof-card {
+  background: #15181E !important;
+  border: 1px solid #262B36 !important;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+}
+body.theme-dark .mdw-ws-tabs {
+  background: #15181E !important;
+  border: 1px solid #262B36 !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26) !important;
+}
+body.theme-dark .mdw-ws-tab:hover {
+  background: #1E232D !important;
+  color: #FFFFFF !important;
+}
+body.theme-dark .mdw-ws-tab.active {
+  background: linear-gradient(135deg, #961626 0%, #730E1B 100%) !important;
+  border-color: rgba(223, 181, 98, 0.32) !important;
+  box-shadow: 0 6px 18px rgba(150, 22, 38, 0.35) !important;
+}
+
+/* Layer 3: Section Cards & Course Cards (Distinct Elevation over Outer Panel) */
+body.theme-dark .mdw-course-card {
+  background: #1B1F27 !important;
+  border: 1px solid #2A303D !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32) !important;
+}
+body.theme-dark .mdw-course-card:hover {
+  border-color: rgba(223, 181, 98, 0.42) !important;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.48) !important;
+}
+
+/* Course Content Sections: Clear Header vs Body vs File Row Depth */
+body.theme-dark #csai-course-content-root div[style*="border-radius:12px"][style*="overflow:hidden"] {
+  background: #1A1E26 !important;
+  border: 1px solid #2A303D !important;
+  border-radius: 15px !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26) !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+body.theme-dark #csai-course-content-root div[style*="border-radius:12px"][style*="overflow:hidden"]:hover {
+  border-color: #363E4F !important;
+}
+body.theme-dark #csai-course-content-root div[style*="padding:13px 18px"] {
+  background: #1E232D !important;
+  border-bottom-color: #2A303D !important;
+}
+body.theme-dark #csai-course-content-root div[style*="padding:12px 18px"] {
+  background: #161920 !important;
+}
+/* Individual File Rows (Layer 4) */
+body.theme-dark #csai-course-content-root div[style*="padding:10px 12px"],
+body.theme-dark #csai-course-content-root div[style*="padding:10px 14px"] {
+  background: #1F242E !important;
+  border: 1px solid #2B3140 !important;
+  border-radius: 11px !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+body.theme-dark #csai-course-content-root div[style*="padding:10px 12px"]:hover,
+body.theme-dark #csai-course-content-root div[style*="padding:10px 14px"]:hover {
+  background: #252B37 !important;
+  border-color: #3B4457 !important;
+}
+
+/* ===== FIX UNREADABLE BADGES & PILLS IN DARK MODE (Jewel-Toned Translucent Glass) ===== */
+/* Green Pills: Visible to Students / منشور */
+body.theme-dark #csai-course-content-root span[style*="#dcfce7"],
+body.theme-dark #csai-course-content-root span[style*="220, 252, 231"],
+body.theme-dark .lms-pill.ok {
+  background: rgba(34, 197, 94, 0.14) !important;
+  border: 1px solid rgba(74, 222, 128, 0.32) !important;
+  color: #86EFAC !important;
+}
+/* Red Pills: Hidden from Students / مخفي */
+body.theme-dark #csai-course-content-root span[style*="#fee2e2"],
+body.theme-dark #csai-course-content-root span[style*="254, 226, 226"],
+body.theme-dark .lms-pill.danger {
+  background: rgba(239, 68, 68, 0.15) !important;
+  border: 1px solid rgba(248, 113, 113, 0.32) !important;
+  color: #FCA5A5 !important;
+}
+/* Amber Pills: مجدول */
+body.theme-dark #csai-course-content-root span[style*="#fef3c7"],
+body.theme-dark #csai-course-content-root span[style*="254, 243, 199"],
+body.theme-dark .lms-pill.warn {
+  background: rgba(245, 158, 11, 0.15) !important;
+  border: 1px solid rgba(251, 191, 36, 0.34) !important;
+  color: #FDE68A !important;
+}
+/* Sky Blue Pills: محدّث */
+body.theme-dark #csai-course-content-root span[style*="#e0f2fe"],
+body.theme-dark #csai-course-content-root span[style*="224, 242, 254"] {
+  background: rgba(56, 189, 248, 0.15) !important;
+  border: 1px solid rgba(56, 189, 248, 0.34) !important;
+  color: #7DD3FC !important;
+}
+/* Section Count Pills (1, 5, 0) */
+body.theme-dark #csai-course-content-root .doc-sec-toggle-area span[style*="rgba(122,12,22,0.1)"],
+body.theme-dark #csai-course-content-root .doc-sec-toggle-area span[style*="122, 12, 22"] {
+  background: rgba(229, 122, 135, 0.16) !important;
+  border: 1px solid rgba(229, 122, 135, 0.30) !important;
+  color: #F5B3BC !important;
+}
+
+/* Fix Glaring White .mat-edit-btn & Neutral/Action Buttons in Dark Mode */
+body.theme-dark #csai-course-content-root .mat-edit-btn,
+body.theme-dark #csai-course-content-root .lms-btn.neutral,
+body.theme-dark #csai-course-content-root button[style*="#e2e8f0"] {
+  background: #252B37 !important;
+  border: 1px solid #353E50 !important;
+  color: #E5E9F2 !important;
+}
+body.theme-dark #csai-course-content-root .mat-edit-btn:hover,
+body.theme-dark #csai-course-content-root .lms-btn.neutral:hover {
+  background: #2E3646 !important;
+  border-color: #49546B !important;
+  color: #FFFFFF !important;
+}
+body.theme-dark #csai-course-content-root .lms-btn.warn-soft {
+  background: rgba(245, 158, 11, 0.13) !important;
+  border: 1px solid rgba(251, 191, 36, 0.28) !important;
+  color: #FCD34D !important;
+}
+body.theme-dark #csai-course-content-root .lms-btn.warn-soft:hover {
+  background: rgba(245, 158, 11, 0.22) !important;
+}
+body.theme-dark #csai-course-content-root .lms-btn.danger-soft {
+  background: rgba(239, 68, 68, 0.13) !important;
+  border: 1px solid rgba(248, 113, 113, 0.26) !important;
+  color: #FCA5A5 !important;
+}
+body.theme-dark #csai-course-content-root .lms-btn.danger-soft:hover {
+  background: rgba(239, 68, 68, 0.22) !important;
+}
+body.theme-dark #csai-course-content-root .lms-btn.ok-soft {
+  background: rgba(34, 197, 94, 0.13) !important;
+  border: 1px solid rgba(74, 222, 128, 0.28) !important;
+  color: #86EFAC !important;
+}
+body.theme-dark #csai-course-content-root .lms-btn.primary {
+  background: linear-gradient(135deg, #9B1728 0%, #78101E 100%) !important;
+  border: 1px solid rgba(229, 122, 135, 0.28) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(155, 23, 40, 0.28) !important;
+}
+body.theme-dark #csai-course-content-root .lms-btn.primary:hover {
+  filter: brightness(1.09);
+}
+
+/* Sub-tabs inside Course Content */
+body.theme-dark .lms-subtab {
+  background: #1B1F27 !important;
+  border: 1px solid #2A303D !important;
+  color: #B4BDCC !important;
+}
+body.theme-dark .lms-subtab:hover {
+  background: #232834 !important;
+  color: #FFFFFF !important;
+}
+body.theme-dark .lms-subtab.active {
+  background: linear-gradient(135deg, #9B1728 0%, #78101E 100%) !important;
+  border-color: rgba(223, 181, 98, 0.34) !important;
+  color: #FFFFFF !important;
+}
+
+/* Clean Dark Modals (Add/Edit Material, Schedule, Quizzes, Add Student) */
+body.theme-dark #csai-lms-modal-backdrop > div,
+body.theme-dark .modal-content,
+body.theme-dark .custom-confirm-card {
+  background: #171B22 !important;
+  color: #EEF1F6 !important;
+  border: 1px solid #2C3240 !important;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.62) !important;
+}
+body.theme-dark #csai-lms-modal-backdrop div[style*="#f8fafc"],
+body.theme-dark #csai-lms-modal-backdrop div[style*="#f0fdf4"],
+body.theme-dark #csai-lms-modal-backdrop div[style*="#fffbeb"],
+body.theme-dark #csai-lms-modal-backdrop div[style*="#f5f3ff"] {
+  background: #1F242E !important;
+  border-color: #303848 !important;
+  color: #EEF1F6 !important;
+}
+body.theme-dark #csai-lms-modal-backdrop input,
+body.theme-dark #csai-lms-modal-backdrop select,
+body.theme-dark #csai-lms-modal-backdrop textarea,
+body.theme-dark .modal-content input,
+body.theme-dark .modal-content select,
+body.theme-dark .modal-content textarea {
+  background: #11141A !important;
+  color: #F3F6FA !important;
+  border: 1.5px solid #303848 !important;
+}
+body.theme-dark #csai-lms-modal-backdrop input:focus,
+body.theme-dark #csai-lms-modal-backdrop select:focus,
+body.theme-dark #csai-lms-modal-backdrop textarea:focus {
+  border-color: #DFB562 !important;
+  outline: none !important;
+}
+body.theme-dark #csai-lms-modal-backdrop button[style*="#e2e8f0"] {
+  background: #252B37 !important;
+  color: #E5E9F2 !important;
+  border: 1px solid #353E50 !important;
+}
+
+/* Soft Eye-Friendly Dark Attendance Sheet Rows (No glaring pastel orange/yellow/pink cells!) */
+body.theme-dark #table-matrix-sheet tr.row-ok td {
+  background-color: rgba(34, 197, 94, 0.10) !important;
+  color: #E6F7EC !important;
+}
+body.theme-dark #table-matrix-sheet tr.row-abs1 td {
+  background-color: rgba(234, 179, 8, 0.11) !important;
+  color: #FEF3C7 !important;
+}
+body.theme-dark #table-matrix-sheet tr.row-abs2 td {
+  background-color: rgba(249, 115, 22, 0.13) !important;
+  color: #FFEDD5 !important;
+}
+body.theme-dark #table-matrix-sheet tr.row-abs3 td {
+  background-color: rgba(239, 68, 68, 0.14) !important;
+  color: #FEE2E2 !important;
+}
+body.theme-dark #table-matrix-sheet td,
+body.theme-dark #table-matrix-sheet th {
+  border-color: #262C38 !important;
+}
+body.theme-dark .btn-print-parent {
+  background: rgba(239, 68, 68, 0.18) !important;
+  color: #FCA5A5 !important;
+  border: 1px solid rgba(248, 113, 113, 0.30) !important;
+}
+
