@@ -1853,6 +1853,21 @@ export default {
           return jsonRes({ error: "بيانات تذكرة الحضور الأوفلاين غير مكتملة." }, 400);
         }
 
+        // MUC_OFFLINE_STUDENT_CHECK_V172: Verify student exists & is enrolled BEFORE touching locks or pending tickets
+        const stdExistsRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'students' AND id = ?").bind(studentId).first();
+        if (!stdExistsRow) {
+          return jsonRes({ error: "Student ID not found in university records." }, 404);
+        }
+        if (courseId) {
+          try {
+            const stObj = JSON.parse(stdExistsRow.data || "{}");
+            const enr = Array.isArray(stObj.enrolledCourses) ? stObj.enrolledCourses.map(String) : [];
+            if (enr.length > 0 && !enr.includes(courseId)) {
+              return jsonRes({ error: "Student is not enrolled in this course." }, 403);
+            }
+          } catch {}
+        }
+
         if (deviceId) {
           const [lockStu, lockDev] = await Promise.all([
             env.DB.prepare("SELECT student_id, device_id FROM student_device_locks WHERE student_id = ?").bind(studentId).first(),

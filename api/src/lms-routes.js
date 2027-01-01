@@ -929,7 +929,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
           sectionId: m.section_id || "",
           title: m.title,
           description: m.description || "",
-          fileUrl: m.file_id ? `${origin}/api/lms/files/${encodeURIComponent(m.file_id)}` : m.file_url,
+          fileUrl: m.file_id ? `/api/lms/files/${encodeURIComponent(m.file_id)}` : String(m.file_url || "").replace(/^https?:\/\/[^/]*workers\.dev(?=\/api\/)/i, ""),
           fileType: m.file_type || "pdf",
           lectureNumber: m.lecture_number || 0,
           createdAt: Number(m.publish_at) > 0 ? Number(m.publish_at) : m.created_at,
@@ -1101,7 +1101,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     ).bind(courseId).all();
     const list = (res.results || []).map((m) => ({
       ...m,
-      resolved_url: m.file_id ? `${origin}/api/lms/files/${encodeURIComponent(m.file_id)}` : m.file_url
+      resolved_url: m.file_id ? `/api/lms/files/${encodeURIComponent(m.file_id)}` : String(m.file_url || "").replace(/^https?:\/\/[^/]*workers\.dev(?=\/api\/)/i, "")
     }));
     return jsonRes({ ok: true, materials: list });
   }
@@ -1114,7 +1114,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
     const title = String(body.title || "").trim();
     const fileId = String(body.fileId || "").trim();
     const origin = new URL(request.url).origin;
-    const fileUrl = fileId ? `${origin}/api/lms/files/${encodeURIComponent(fileId)}` : String(body.fileUrl || "").trim();
+    const fileUrl = fileId ? `/api/lms/files/${encodeURIComponent(fileId)}` : String(body.fileUrl || "").trim();
     const sectionId = String(body.sectionId || "").trim();
     if (!courseId || !title || !fileUrl) {
       return jsonRes({ error: "Course, title, and file or URL are required" }, 400);
@@ -1169,7 +1169,7 @@ export async function handleLmsRoutes(request, env, path, getAuthUser, jsonRes, 
 
     if (body.fileId) {
       newFileId = String(body.fileId).trim();
-      newFileUrl = `${origin}/api/lms/files/${encodeURIComponent(newFileId)}`;
+      newFileUrl = `/api/lms/files/${encodeURIComponent(newFileId)}`;
       newFileType = String(body.fileType || newFileType);
     } else if (body.fileUrl && String(body.fileUrl).trim() !== existing.file_url) {
       newFileId = "";
