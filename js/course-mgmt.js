@@ -1320,7 +1320,7 @@ const taSectionsMap = {};
                         <tr>
 <th style="width:22%;">${escapeHtml(t("thName"))}</th>
                             <th style="width:25%;">${escapeHtml(t("thEmail"))}</th>
-                            <th style="width:18%; text-align:center;">${isEnglish() ? "Password" : "كلمة المرور"}</th>
+
                             <th style="width:17%;">${escapeHtml(t("thSections"))}</th>
                             <th style="width:10%; text-align:center;">${escapeHtml(t("thWorkload"))}</th>
                             <th style="width:8%; text-align:center;">${escapeHtml(t("thActions"))}</th>
@@ -1328,7 +1328,7 @@ const taSectionsMap = {};
                     </thead>
                     <tbody>
                         ${courseTAs.length === 0 ? `
-                            <tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:2rem;">${escapeHtml(t("noTAs"))}</td></tr>
+                            <tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:2rem;">${escapeHtml(t("noTAs"))}</td></tr>
                         ` : courseTAs.map(ta => {
                             const mySections = (taSectionsMap[ta.id] || []).sort();
                             const workloadHours = mySections.length * 3;
@@ -1339,16 +1339,7 @@ const taSectionsMap = {};
                                 <tr>
                                     <td><strong>${escapeHtml(ta.name)}</strong></td>
                                     <td><span style="font-family:monospace; color:var(--text-muted);">${escapeHtml(ta.email)}</span></td>
-                                    <td style="text-align:center; white-space:nowrap;">
-                                        <div style="display:inline-flex; align-items:center; gap:5px;">
-                                            <span style="font-family:monospace; font-weight:800; color:#0F172A; background:#F1F5F9; border:1px solid #CBD5E1; padding:2px 8px; border-radius:4px; font-size:12px;">
-                                                ${escapeHtml(fixedPwd)}
-                                            </span>
-                                            <button type="button" class="btn-copy-ta-whatsapp" data-name="${escapeHtml(ta.name)}" data-email="${escapeHtml(ta.email)}" data-pwd="${escapeHtml(fixedPwd)}" style="border:none; background:#DCFCE7; color:#15803D; border:1px solid #86EFAC; font-weight:800; font-size:11px; padding:3px 8px; border-radius:4px; cursor:pointer;" title="${isEnglish() ? 'Copy Credentials' : 'نسخ بيانات الدخول'}">
-                                                <i class="fa-brands fa-whatsapp"></i> ${isEnglish() ? "Copy" : "نسخ"}
-                                            </button>
-                                        </div>
-                                    </td>
+
                                     <td><strong style="color:var(--muc-primary); font-size:12px;">${mySections.length > 0 ? mySections.join(", ") : `<span style="color:#DC2626;">${escapeHtml(t("notAssigned"))}</span>`}</strong></td>
                                     <td style="text-align:center;">
                                         <span class="badge" style="background:${isOverloaded ? '#FEE2E2' : '#E0E7FF'}; color:${isOverloaded ? '#DC2626' : '#1E3A8A'}; font-weight:800;">
@@ -2421,9 +2412,7 @@ ${g}: ${countPerGroup[g] || 0} / ${countPerGroup[g] || 0}
                     <button type="button" id="btn-mgmt-add-student" class="btn btn-sm" style="background:var(--muc-primary,#7A0C16); color:#fff; font-weight:800; border:none; border-radius:6px; padding:0.45rem 0.95rem; cursor:pointer;">
                         <i class="fa-solid fa-user-plus"></i> ${isEnglish() ? "Add Student (+)" : "إضافة طالب للمقرر (+)"}
                     </button>
-                    <button type="button" id="btn-smart-distribute" class="btn btn-sm" style="background:#C59B27; color:#000; font-weight:800; border:none; border-radius:6px; padding:0.45rem 0.9rem; cursor:pointer;">
-                        <i class="fa-solid fa-arrows-split-up-and-left"></i> ${escapeHtml(t("btnAutoDistribute"))}
-                    </button>
+
 
                     <input type="search" id="mgmt-student-search" class="form-control" placeholder="${escapeHtml(t("searchPh"))}" style="width:200px;">
                 </div>

@@ -1892,13 +1892,20 @@ const isPraxis = String(course.id).toLowerCase().includes("praxis") || String(co
         const unifiedCourseCode = isPraxis ? "PRAXIS" : (cleanCourseCodeForTA(course.courseCode) || course.courseCode);
 
         // MUC_REOPEN_SAME_COL_V157: Reuse existing sessionId when reopening a Held lecture (split lectures / 2 groups)
-        const existingHeld = (AppState.sessions || []).find(s =>
+        const matchingHeld = (AppState.sessions || []).filter(s =>
             String(s.courseId) === String(course.id) &&
             Number(s.lectureNumber) === Number(finalLectureNo) &&
             String(s.sessionType || (s.hostRole === "ta" ? "section" : "lecture")) === String(finalType) &&
             (!finalGroup || normalizeGroup(s.group) === finalGroup) &&
             s.status !== "deleted"
         );
+        // Prefer the session that already has attendance records (or the most recent one)
+        const existingHeld = matchingHeld.sort((a, b) => {
+            const cntA = (AppState.records || []).filter(r => r.sessionId === a.id && r.status !== "Absent").length;
+            const cntB = (AppState.records || []).filter(r => r.sessionId === b.id && r.status !== "Absent").length;
+            if (cntB !== cntA) return cntB - cntA;
+            return ((b.startTime && b.startTime.seconds) || 0) - ((a.startTime && a.startTime.seconds) || 0);
+        })[0] || null;
 
         let result;
         const nowSec = Math.floor(Date.now() / 1000);
@@ -2558,7 +2565,47 @@ function bindRealtimeAttendance(sessionId, totalStudents) {
 
     // ذاكرة محلية ذكية لتتبع الطلاب المعروضين لمنع تدمير وإعادة بناء الـ DOM
     const renderedStudentIds = new Set();
+    window._qrRenderedStudentIds = renderedStudentIds;
     let isInitialRender = true;
+
+    // رسم فوري (0ms) للطلاب المسجلين مسبقاً في نفس المحاضرة من الذاكرة المحلية قبل انتظار السيرفر
+    const preLocalRecs = (AppState.records || []).filter(r => r.sessionId === sessionId && r.status !== "Absent");
+    if (preLocalRecs.length > 0 && streamContainer) {
+        AppState.currentActiveRecords = [...preLocalRecs];
+        const isEnInit = getLang() === "en";
+        const preCount = preLocalRecs.length;
+        const preRate = totalStudents > 0 ? ((preCount / totalStudents) * 100).toFixed(1) : 0;
+        const pEl = document.getElementById("qr-present-count");
+        const tEl = document.getElementById("qr-total-count");
+        const rEl = document.getElementById("qr-attendance-rate");
+        if (pEl) pEl.innerText = preCount;
+        if (tEl) tEl.innerText = totalStudents;
+        if (rEl) rEl.innerText = `${preRate}%`;
+        streamContainer.innerHTML = "";
+        preLocalRecs.forEach((rec, idx) => {
+            const sIdStr = String(rec.studentId || "");
+            if (!sIdStr || renderedStudentIds.has(sIdStr)) return;
+            renderedStudentIds.add(sIdStr);
+            const safeName = escapeHtml(rec.studentName || rec.name || "Student");
+            const safeId = escapeHtml(sIdStr);
+            const pill = document.createElement("div");
+            pill.className = "live-student-pill";
+            pill.dataset.sid = safeId;
+            pill.title = `${safeName} (${safeId})`;
+            pill.innerHTML = `
+                <span class="live-std-num">${preCount - idx}</span>
+                <i class="fa-solid fa-user live-std-icon"></i>
+                <div class="live-std-info" style="min-width: 0; flex: 1;">
+                    <span class="live-std-name" dir="auto" style="display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; font-weight: 700;">${safeName}</span>
+                    <span class="live-std-id" style="display: block; font-family: monospace; font-size: 11px; opacity: 0.8;">${safeId}</span>
+                </div>
+                <button type="button" class="btn-cancel-live-attendance" data-sid="${safeId}" data-sname="${safeName}" title="${isEnInit ? "Cancel Attendance" : "إلغاء التحضير"}">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>`;
+            streamContainer.appendChild(pill);
+        });
+        isInitialRender = false;
+    }
 
     AppState.liveAttendanceUnsubscribe = subscribeToLiveAttendance(sessionId, (records) => {
         records = records || [];
@@ -2649,7 +2696,8 @@ function bindRealtimeAttendance(sessionId, totalStudents) {
             // 4. البث الحي الحقيقي (Incremental): إضافة الطالب الجديد فقط في أول القائمة دون لمس باقي الطلاب
             records.forEach(rec => {
                 const sIdStr = String(rec.studentId);
-                if (!renderedStudentIds.has(sIdStr)) {
+                const existsInDom = Boolean(streamContainer.querySelector(`.live-student-pill[data-sid="${CSS.escape(sIdStr)}"]`));
+                if (!renderedStudentIds.has(sIdStr) && !existsInDom) {
                     renderedStudentIds.add(sIdStr);
                     const safeName = escapeHtml(rec.studentName || rec.name || "Student");
                     const safeId = escapeHtml(rec.studentId || "");
@@ -4441,6 +4489,29 @@ if (pts && !isNaN(parseFloat(pts))) {
 	            quickInput.select();
 	            return;
 	        }
+
+	        // منع تكرار تحضير طالب مسجّل حضوره بالفعل في هذه المحاضرة
+	        const alreadyPresent =
+	            (AppState.currentActiveRecords || []).some(r => String(r.studentId) === studentId && r.status !== "Absent") ||
+	            (AppState.records || []).some(r => r.sessionId === sessionId && String(r.studentId) === studentId && r.status !== "Absent") ||
+	            Boolean(document.querySelector(`#qr-live-stream-list .live-student-pill[data-sid="${CSS.escape(studentId)}"]`));
+	        if (alreadyPresent) {
+	            showToast(
+	                isEn
+	                    ? `ℹ️ Student (${student.name}) is already marked Present in this lecture!`
+	                    : `ℹ️ الطالب (${student.name}) مسجّل حضوره بالفعل في هذه المحاضرة!`,
+	                "info"
+	            );
+	            const existingPill = document.querySelector(`#qr-live-stream-list .live-student-pill[data-sid="${CSS.escape(studentId)}"]`);
+	            if (existingPill) {
+	                existingPill.style.outline = "2px solid #F59E0B";
+	                existingPill.scrollIntoView({ behavior: "smooth", block: "nearest" });
+	                setTimeout(() => { existingPill.style.outline = ""; }, 1800);
+	            }
+	            quickInput.value = "";
+	            quickInput.focus();
+	            return;
+	        }
 	
 	        try {
 	            quickBtn.disabled = true;
@@ -4503,6 +4574,10 @@ if (pts && !isNaN(parseFloat(pts))) {
 	                        <i class="fa-solid fa-xmark"></i>
 	                    </button>`;
 	                stream.insertBefore(pill, stream.firstChild);
+	                if (window._qrRenderedStudentIds) window._qrRenderedStudentIds.add(String(student.studentId));
+	                if (!AppState.records.some(r => r.sessionId === sessionId && String(r.studentId) === String(student.studentId))) {
+	                    AppState.records.push({ id: `${sessionId}_${student.studentId}`, sessionId, courseId: course.id, studentId: student.studentId, studentName: student.name, status: "Present" });
+	                }
 	            }
 	
 	            showToast(isEn ? `✅ Student (${student.name}) checked in successfully!` : `✅ تم تحضير الطالب (${student.name}) بنجاح!`, "success");
@@ -7812,27 +7887,37 @@ const me = AppState.currentDoctor || {};
 	});
 	
 	
-	// إضافة طالب جديد للمقرر وتحديد مجموعة المعيد تلقائياً
+	// إضافة طالب جديد للمقرر — يعرض المجموعات الفعلية للمقرر فقط بدون 5 جروبات وهمية
 	document.getElementById("btn-add-student-to-course")?.addEventListener("click", async () => {
 	    const groupSelect = document.getElementById("new-std-group");
 	    const isEn = getLang() === "en";
 	    if (groupSelect) {
-	        groupSelect.innerHTML = `<option value="">${isEn ? "Loading groups..." : "جاري تحميل المجموعات..."}</option>`;
-	        try {
-	            const rawGroups = await getAcademicGroupsCloud();
-	            const groupList = Array.isArray(rawGroups) && rawGroups.length > 0 
-	                ? rawGroups 
-	                : ["جروب 1", "جروب 2", "جروب 3", "جروب 4", "جروب 5"];
-	            
-	            groupSelect.innerHTML = groupList.map(g => {
-	                const label = isEn ? g.replace("جروب", "Group") : g;
-	                return `<option value="${g}">${label}</option>`;
-	            }).join("");
-	            groupSelect.value = groupList[0];
-	        } catch(err) {
-	            const defaultGroups = ["جروب 1", "جروب 2", "جروب 3", "جروب 4", "جروب 5"];
-	            groupSelect.innerHTML = defaultGroups.map(g => `<option value="${g}">${isEn ? g.replace("جروب", "Group") : g}</option>`).join("");
-	            groupSelect.value = defaultGroups[0];
+	        const cid = currentGradesCourseId || document.getElementById("grades-course-select")?.value || document.getElementById("mgmt-course-select")?.value || "";
+	        const crs = (AppState.courses || []).find(c => String(c.id) === String(cid));
+	        const realSet = new Set();
+	        if (crs && crs.groupTAs && typeof crs.groupTAs === "object") {
+	            Object.keys(crs.groupTAs).forEach(g => { if (g && g.trim()) realSet.add(g.trim()); });
+	        }
+	        if (crs && crs.taSlots && typeof crs.taSlots === "object") {
+	            Object.values(crs.taSlots).forEach(sl => {
+	                const g = sl && (sl.groupName || sl.group);
+	                if (g && String(g).trim()) realSet.add(String(g).trim());
+	            });
+	        }
+	        (AppState.students || []).forEach(s => {
+	            const sec = s.sections && s.sections[cid];
+	            const g = typeof sec === "string" ? sec : (sec && (sec.group || sec.groupName));
+	            if (g && String(g).trim()) realSet.add(String(g).trim());
+	        });
+	        const realGroups = Array.from(realSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+	        if (realGroups.length === 0) {
+	            groupSelect.innerHTML = `<option value="">${isEn ? "No groups configured (Full Cohort)" : "بدون مجموعة (الدفعة كاملة)"}</option>`;
+	            groupSelect.value = "";
+	        } else {
+	            groupSelect.innerHTML =
+	                `<option value="">${isEn ? "-- Without Group --" : "-- بدون تحديد مجموعة --"}</option>` +
+	                realGroups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+	            groupSelect.value = "";
 	        }
 	    }
 	    document.getElementById("modal-add-course-student").classList.remove("d-none");
@@ -7844,7 +7929,7 @@ const me = AppState.currentDoctor || {};
 	
 	    const sid = document.getElementById("new-std-id").value.trim();
 	    const sname = document.getElementById("new-std-name").value.trim();
-	    const sgroup = document.getElementById("new-std-group").value.trim() || "جروب 1";
+	    const sgroup = document.getElementById("new-std-group").value.trim();
 	
 	    if (!sid || !sname) return;
 	
