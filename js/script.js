@@ -895,7 +895,7 @@ loginForm.addEventListener("submit", async (e) => {
 	
 	    subscribeToAuthState(async (doctor) => {
 	        if (doctor) {
-	            const isAdmin = doctor.role === "admin";
+	            const isAdmin = doctor.role === "admin" || doctor.role === "coordinator";
 	            if (isAdmin) {
 	                showToast("مرحباً بك يا مسؤول المنظومة. جاري تحويلك للوحة الإدارة...", "success");
 	                setTimeout(() => {

@@ -322,7 +322,7 @@ async function clearLoginFailures(env, keys) {
 }
 
 function checkStaffQueryBurst(user) {
-  if (!user || user.role === "admin") return false;
+  if (!user || user.role === "admin" || user.role === "coordinator") return false;
   const uid = String(user.uid || user.email || "staff");
   const now = Date.now();
   const prev = _staffQueryBuckets.get(uid) || { count: 0, start: now };
@@ -547,7 +547,7 @@ async function queryAttendanceIdxFast(env, filters, countOnly) {
 // =========================================================
 async function getAllowedCourseIdsForStaff(env, user) {
   if (!user || user.isAnonymous) return new Set();
-  if (user.role === "admin") return "ALL";
+  if (user.role === "admin" || user.role === "coordinator") return "ALL";
   const uid = String(user.uid || "");
   const emailLow = String(user.email || "").toLowerCase();
   const [coursesRes, docRow] = await Promise.all([
@@ -576,7 +576,7 @@ async function getAllowedCourseIdsForStaff(env, user) {
 
 async function assertWriteAllowed(env, user, op, allowedCourses) {
   if (!user || user.isAnonymous) return "Unauthorized";
-  if (user.role === "admin" || allowedCourses === "ALL") return null;
+  if (user.role === "admin" || user.role === "coordinator" || allowedCourses === "ALL") return null;
 
   const col = String(op.col || "");
   const id = String(op.id || "");
@@ -773,11 +773,11 @@ async function finalizeOfflineTicket(env, secRow, tkt) {
 }
 
 function canReadCol(user, col, isSingleGet) {
-  return Boolean(user && !user.isAnonymous && ["admin", "doctor", "ta"].includes(user.role));
+  return Boolean(user && !user.isAnonymous && ["admin", "coordinator", "doctor", "ta"].includes(user.role));
 }
 
 function canWriteCol(user, col) {
-  return Boolean(user && !user.isAnonymous && ["admin", "doctor", "ta"].includes(user.role));
+  return Boolean(user && !user.isAnonymous && ["admin", "coordinator", "doctor", "ta"].includes(user.role));
 }
 
 export default {
@@ -882,6 +882,15 @@ export default {
           }, 401);
         }
         await clearLoginFailures(env, rlKeys);
+        const docProf = await env.DB.prepare("SELECT data FROM docs WHERE col = 'doctors' AND id = ?").bind(row.uid).first().catch(() => null);
+        if (docProf && docProf.data) {
+          try {
+            const pd = JSON.parse(docProf.data);
+            if (pd && pd.disabled === true && !SUPER_ADMIN_EMAILS.includes(cleanEmail)) {
+              return jsonRes({ error: "auth/user-disabled", message: "تم إيقاف هذا الحساب مؤقتاً من قبل إدارة الكلية. يرجى التواصل مع المشرف." }, 403);
+            }
+          } catch {}
+        }
         const role = SUPER_ADMIN_EMAILS.includes(cleanEmail) ? "admin" : row.role;
         const userPayload = { uid: row.uid, email: row.email, role, isAnonymous: false };
         const token = await signJwt(userPayload, jwtSecret);
@@ -901,10 +910,13 @@ export default {
 
       if (path === "/api/auth/register" && request.method === "POST") {
         const caller = await getAuthUser(request, env);
-        if (!caller || caller.isAnonymous || caller.role !== "admin") {
-          return jsonRes({ error: "auth/unauthorized", message: "صلاحية الأدمن مطلوبة لإنشاء حساب جديد." }, 403);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "auth/unauthorized", message: "صلاحية الإدارة مطلوبة لإنشاء حساب جديد." }, 403);
         }
         const { email, password, role = "doctor" } = await request.json();
+        if (caller.role === "coordinator" && !["doctor", "ta"].includes(role)) {
+          return jsonRes({ error: "auth/forbidden", message: "المنسق يمكنه إنشاء حسابات الدكاترة والمعيدين فقط." }, 403);
+        }
         const cleanEmail = String(email || "").trim().toLowerCase();
         if (!cleanEmail || !password || String(password).length < 6) {
           return jsonRes({ error: "auth/weak-password", message: "كلمة المرور يجب أن تكون 6 أحرف على الأقل." }, 400);
@@ -939,10 +951,378 @@ export default {
         return jsonRes({ ok: true });
       }
 
+      // 4.5 MUC_ADMIN_PRO_V170: Coordinator & Super-Admin Command Center APIs
+      if (path === "/api/admin/overview" && request.method === "GET") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const [coursesRes, docsRes, authRes, studsRes, locksRes, logsRes] = await Promise.all([
+          env.DB.prepare("SELECT id, data FROM docs WHERE col = 'courses'").all(),
+          env.DB.prepare("SELECT id, data FROM docs WHERE col = 'doctors'").all(),
+          env.DB.prepare("SELECT uid, email, role, created_at FROM auth_users").all(),
+          env.DB.prepare("SELECT id, data FROM docs WHERE col = 'students'").all(),
+          env.DB.prepare("SELECT student_id, device_id, device_name, bound_at FROM student_device_locks ORDER BY bound_at DESC").all().catch(() => ({ results: [] })),
+          env.DB.prepare("SELECT * FROM staff_activity_logs ORDER BY created_at DESC LIMIT 60").all().catch(() => ({ results: [] }))
+        ]);
+
+        const docMap = new Map();
+        for (const r of docsRes.results || []) {
+          try { docMap.set(r.id, { id: r.id, ...JSON.parse(r.data || "{}") }); } catch {}
+        }
+        const staff = [];
+        for (const u of authRes.results || []) {
+          const prof = docMap.get(u.uid) || {};
+          const effRole = SUPER_ADMIN_EMAILS.includes(String(u.email || "").toLowerCase()) ? "admin" : (prof.role || u.role || "doctor");
+          staff.push({
+            uid: u.uid,
+            email: u.email,
+            name: prof.name || u.email,
+            role: effRole,
+            department: prof.department || "البرنامج العام — حاسبات وذكاء اصطناعي",
+            disabled: Boolean(prof.disabled),
+            courses: Array.isArray(prof.courses) ? prof.courses.map(String) : [],
+            createdAt: u.created_at || 0
+          });
+        }
+
+        const courses = (coursesRes.results || []).map((r) => {
+          try {
+            const c = JSON.parse(r.data || "{}");
+            return {
+              id: r.id,
+              courseName: c.courseName || c.name || r.id,
+              courseCode: c.courseCode || "",
+              room: c.room || "",
+              academicYear: String(c.academicYear || "1"),
+              doctorId: c.doctorId || "",
+              doctorName: c.doctorName || "",
+              taIds: Array.isArray(c.taIds) ? c.taIds.map(String) : []
+            };
+          } catch { return null; }
+        }).filter(Boolean);
+
+        const students = (studsRes.results || []).map((r) => {
+          try {
+            const s = JSON.parse(r.data || "{}");
+            return {
+              id: r.id,
+              studentId: String(s.studentId || r.id),
+              name: s.name || s.studentId || r.id,
+              academicYear: String(s.academicYear || "1"),
+              enrolledCourses: Array.isArray(s.enrolledCourses) ? s.enrolledCourses.map(String) : []
+            };
+          } catch { return null; }
+        }).filter(Boolean);
+
+        return jsonRes({
+          ok: true,
+          callerRole: caller.role,
+          staff,
+          courses,
+          students,
+          locks: locksRes.results || [],
+          auditLogs: logsRes.results || []
+        });
+      }
+
+      if (path === "/api/admin/staff/create" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const name = String(body.name || "").trim();
+        const email = String(body.email || "").trim().toLowerCase();
+        const password = String(body.password || "");
+        const role = String(body.role || "doctor").trim();
+        const courseIds = Array.isArray(body.courseIds) ? body.courseIds.map(String).filter(Boolean) : [];
+
+        if (!name || !email || password.length < 6) {
+          return jsonRes({ error: "يرجى إدخال الاسم والبريد الجامعي وكلمة مرور (6 أحرف على الأقل)." }, 400);
+        }
+        if (!["doctor", "ta", "coordinator"].includes(role)) {
+          return jsonRes({ error: "صفة وظيفية غير صالحة." }, 400);
+        }
+        if (caller.role === "coordinator" && role === "coordinator") {
+          return jsonRes({ error: "إنشاء حساب منسق جديد مقتصر على المشرف العام (Super Admin) فقط." }, 403);
+        }
+
+        const exists = await env.DB.prepare("SELECT uid FROM auth_users WHERE LOWER(email) = ?").bind(email).first();
+        if (exists) return jsonRes({ error: "هذا البريد الإلكتروني مسجّل بالفعل." }, 409);
+
+        const uid = "usr_" + randomHex(10);
+        const nowMs = Date.now();
+        const passHash = await hashPassword(password);
+        const docObj = {
+          uid,
+          name,
+          email,
+          role,
+          department: "البرنامج العام — حاسبات وذكاء اصطناعي",
+          courses: courseIds,
+          disabled: false,
+          createdAt: makeTimestampObj(nowMs)
+        };
+
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO auth_users (uid, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)").bind(uid, email, passHash, role, nowMs),
+          env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES ('doctors', ?, ?, ?)").bind(uid, JSON.stringify(docObj), nowMs)
+        ]);
+
+        // Link assigned courses cleanly
+        for (const cid of courseIds) {
+          const cRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'courses' AND id = ?").bind(cid).first();
+          if (!cRow) continue;
+          const cObj = JSON.parse(cRow.data || "{}");
+          if (role === "doctor") {
+            cObj.doctorId = uid;
+            cObj.doctorName = name;
+            cObj.doctorEmail = email;
+          } else if (role === "ta") {
+            cObj.taIds = [...new Set([...(Array.isArray(cObj.taIds) ? cObj.taIds : []), uid])];
+            cObj.taNames = { ...(cObj.taNames || {}), [uid]: name };
+          }
+          await env.DB.prepare("UPDATE docs SET data = ?, updated_at = ? WHERE col = 'courses' AND id = ?").bind(JSON.stringify(cObj), nowMs, cid).run();
+        }
+
+        await trackStaffActivity(env, caller, "STAFF_CREATE", "doctors", `إنشاء حساب ${role}: ${name} (${email})`, { writes: 2 + courseIds.length }, request);
+        return jsonRes({ ok: true, uid, email, name, role });
+      }
+
+      if (path === "/api/admin/staff/reset-password" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const uid = String(body.uid || "").trim();
+        const newPassword = String(body.newPassword || "");
+        if (!uid || newPassword.length < 6) {
+          return jsonRes({ error: "كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل." }, 400);
+        }
+        const target = await env.DB.prepare("SELECT uid, email, role FROM auth_users WHERE uid = ?").bind(uid).first();
+        if (!target) return jsonRes({ error: "الحساب غير موجود." }, 404);
+        const tRole = SUPER_ADMIN_EMAILS.includes(String(target.email || "").toLowerCase()) ? "admin" : target.role;
+        if (caller.role === "coordinator" && ["admin", "coordinator"].includes(tRole)) {
+          return jsonRes({ error: "لا يمكن للمنسق تغيير كلمة مرور المشرف العام أو منسق آخر." }, 403);
+        }
+        const newHash = await hashPassword(newPassword);
+        await env.DB.prepare("UPDATE auth_users SET password_hash = ? WHERE uid = ?").bind(newHash, uid).run();
+        await trackStaffActivity(env, caller, "STAFF_PWD_RESET", "auth_users", `تغيير كلمة مرور (${target.email})`, { writes: 1 }, request);
+        return jsonRes({ ok: true, uid, email: target.email });
+      }
+
+      if (path === "/api/admin/staff/toggle-status" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const uid = String(body.uid || "").trim();
+        const disabled = Boolean(body.disabled);
+        const target = await env.DB.prepare("SELECT uid, email, role FROM auth_users WHERE uid = ?").bind(uid).first();
+        if (!target) return jsonRes({ error: "الحساب غير موجود." }, 404);
+        const tRole = SUPER_ADMIN_EMAILS.includes(String(target.email || "").toLowerCase()) ? "admin" : target.role;
+        if (tRole === "admin" || (caller.role === "coordinator" && tRole === "coordinator")) {
+          return jsonRes({ error: "لا يمكن إيقاف حساب المشرف العام أو منسق آخر." }, 403);
+        }
+        const dRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'doctors' AND id = ?").bind(uid).first();
+        const dObj = dRow ? JSON.parse(dRow.data || "{}") : { uid, email: target.email, role: target.role, name: target.email };
+        dObj.disabled = disabled;
+        await env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES ('doctors', ?, ?, ?)").bind(uid, JSON.stringify(dObj), Date.now()).run();
+        await trackStaffActivity(env, caller, disabled ? "STAFF_SUSPEND" : "STAFF_ACTIVATE", "doctors", `${disabled ? "إيقاف مؤقت" : "إعادة تفعيل"} حساب (${target.email})`, { writes: 1 }, request);
+        return jsonRes({ ok: true, uid, disabled });
+      }
+
+      if (path === "/api/admin/staff/assign-courses" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const uid = String(body.uid || "").trim();
+        const courseIds = Array.isArray(body.courseIds) ? [...new Set(body.courseIds.map(String).filter(Boolean))] : [];
+        const dRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'doctors' AND id = ?").bind(uid).first();
+        const uRow = await env.DB.prepare("SELECT uid, email, role FROM auth_users WHERE uid = ?").bind(uid).first();
+        if (!uRow) return jsonRes({ error: "الحساب غير موجود." }, 404);
+        const dObj = dRow ? JSON.parse(dRow.data || "{}") : { uid, email: uRow.email, name: uRow.email, role: uRow.role };
+        const role = dObj.role || uRow.role || "doctor";
+        const nowMs = Date.now();
+        dObj.courses = courseIds;
+        await env.DB.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated_at) VALUES ('doctors', ?, ?, ?)").bind(uid, JSON.stringify(dObj), nowMs).run();
+
+        const allC = await env.DB.prepare("SELECT id, data FROM docs WHERE col = 'courses'").all();
+        const selectedSet = new Set(courseIds);
+        for (const r of allC.results || []) {
+          let cObj;
+          try { cObj = JSON.parse(r.data || "{}"); } catch { continue; }
+          let changed = false;
+          if (role === "doctor") {
+            if (selectedSet.has(r.id) && String(cObj.doctorId || "") !== uid) {
+              cObj.doctorId = uid; cObj.doctorName = dObj.name || uRow.email; cObj.doctorEmail = uRow.email; changed = true;
+            } else if (!selectedSet.has(r.id) && String(cObj.doctorId || "") === uid) {
+              cObj.doctorId = ""; cObj.doctorName = ""; cObj.doctorEmail = ""; changed = true;
+            }
+          } else if (role === "ta") {
+            const curTAs = Array.isArray(cObj.taIds) ? cObj.taIds.map(String) : [];
+            const has = curTAs.includes(uid);
+            if (selectedSet.has(r.id) && !has) {
+              cObj.taIds = [...curTAs, uid];
+              cObj.taNames = { ...(cObj.taNames || {}), [uid]: dObj.name || uRow.email };
+              changed = true;
+            } else if (!selectedSet.has(r.id) && has) {
+              cObj.taIds = curTAs.filter((x) => x !== uid);
+              changed = true;
+            }
+          }
+          if (changed) {
+            await env.DB.prepare("UPDATE docs SET data = ?, updated_at = ? WHERE col = 'courses' AND id = ?").bind(JSON.stringify(cObj), nowMs, r.id).run();
+          }
+        }
+        await trackStaffActivity(env, caller, "STAFF_ASSIGN", "courses", `تحديث مقررات (${dObj.name || uRow.email}) -> ${courseIds.length} مقرر`, { writes: courseIds.length + 1 }, request);
+        return jsonRes({ ok: true, uid, courseIds });
+      }
+
+      if (path === "/api/admin/students/bulk-delete" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const ids = Array.isArray(body.studentIds) ? [...new Set(body.studentIds.map((x) => String(x || "").trim()).filter(Boolean))] : [];
+        if (ids.length === 0) return jsonRes({ error: "لم يتم تحديد أي طلاب." }, 400);
+        if (ids.length > 250) return jsonRes({ error: "الحد الأقصى للحذف الجماعي في المرة الواحدة هو 250 طالب." }, 400);
+        const stmts = [];
+        for (const sid of ids) {
+          stmts.push(env.DB.prepare("DELETE FROM docs WHERE col = 'students' AND id = ?").bind(sid));
+          stmts.push(env.DB.prepare("DELETE FROM student_device_locks WHERE student_id = ?").bind(sid));
+        }
+        for (let i = 0; i < stmts.length; i += 80) {
+          await env.DB.batch(stmts.slice(i, i + 80));
+        }
+        await trackStaffActivity(env, caller, "STUDENTS_BULK_DEL", "students", `حذف جماعي لعدد (${ids.length}) طالب`, { writes: ids.length }, request);
+        return jsonRes({ ok: true, deletedCount: ids.length });
+      }
+
+      if (path === "/api/admin/devices/bulk-unlock" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        let ids = Array.isArray(body.studentIds) ? [...new Set(body.studentIds.map((x) => String(x || "").trim()).filter(Boolean))] : [];
+        const academicYear = String(body.academicYear || "").trim();
+        if (academicYear && ids.length === 0) {
+          const sRes = await env.DB.prepare("SELECT id, data FROM docs WHERE col = 'students'").all();
+          for (const r of sRes.results || []) {
+            try {
+              const s = JSON.parse(r.data || "{}");
+              if (String(s.academicYear || "1") === academicYear) ids.push(String(s.studentId || r.id));
+            } catch {}
+          }
+        }
+        if (ids.length === 0) return jsonRes({ error: "لم يتم العثور على طلاب لفك ربط أجهزتهم." }, 400);
+        const stmts = ids.map((sid) => env.DB.prepare("DELETE FROM student_device_locks WHERE student_id = ?").bind(sid));
+        for (let i = 0; i < stmts.length; i += 80) {
+          await env.DB.batch(stmts.slice(i, i + 80));
+        }
+        await trackStaffActivity(env, caller, "DEVICES_BULK_UNLOCK", "student_device_locks", `فك قفل أجهزة جماعي (${ids.length} طالب${academicYear ? " — الفرقة " + academicYear : ""})`, { writes: ids.length }, request);
+        return jsonRes({ ok: true, unlockedCount: ids.length });
+      }
+
+      if (path === "/api/admin/courses/clone" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const sourceId = String(body.sourceCourseId || "").trim();
+        const newName = String(body.newName || "").trim();
+        const newCode = String(body.newCode || "").trim();
+        if (!sourceId || !newName || !newCode) return jsonRes({ error: "يرجى تحديد المقرر المصدر والاسم والكود الجديد." }, 400);
+
+        const srcRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'courses' AND id = ?").bind(sourceId).first();
+        if (!srcRow) return jsonRes({ error: "المقرر المصدر غير موجود." }, 404);
+        const src = JSON.parse(srcRow.data || "{}");
+        const newId = "crs_" + randomHex(8);
+        const nowMs = Date.now();
+        const cloned = {
+          ...src,
+          id: newId,
+          courseName: newName,
+          courseCode: newCode,
+          createdAt: makeTimestampObj(nowMs)
+        };
+        await env.DB.prepare("INSERT INTO docs (col, id, data, updated_at) VALUES ('courses', ?, ?, ?)").bind(newId, JSON.stringify(cloned), nowMs).run();
+
+        // Clone LMS sections structure (without old student quizzes/attempts)
+        const secs = await env.DB.prepare("SELECT * FROM course_sections WHERE course_id = ? ORDER BY sort_order ASC").bind(sourceId).all().catch(() => ({ results: [] }));
+        for (const s of secs.results || []) {
+          await env.DB.prepare("INSERT INTO course_sections (id, course_id, title, section_type, sort_order, is_visible, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind("sec_" + randomHex(6), newId, s.title, s.section_type || "custom", Number(s.sort_order) || 0, Number(s.is_visible) !== 0 ? 1 : 0, nowMs)
+            .run().catch(() => {});
+        }
+        await trackStaffActivity(env, caller, "COURSE_CLONE", "courses", `استنساخ مقرر (${src.courseCode || sourceId}) -> ${newCode} (${newName})`, { writes: 2 }, request);
+        return jsonRes({ ok: true, id: newId, courseName: newName, courseCode: newCode });
+      }
+
+      if (path === "/api/admin/courses/reset-attendance" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const courseId = String(body.courseId || "").trim();
+        const confirmCode = String(body.confirmCode || "").trim().toUpperCase();
+        const cRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'courses' AND id = ?").bind(courseId).first();
+        if (!cRow) return jsonRes({ error: "المقرر غير موجود." }, 404);
+        const cObj = JSON.parse(cRow.data || "{}");
+        const expected = String(cObj.courseCode || courseId).trim().toUpperCase();
+        if (confirmCode !== expected) {
+          return jsonRes({ error: `كود التأكيد غير مطابق! اكتب (${expected}) لتأكيد تصفير حضور المقرر.` }, 400);
+        }
+
+        const [sessRows, recRows] = await Promise.all([
+          env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_sessions'").all(),
+          env.DB.prepare("SELECT id, data FROM docs WHERE col = 'attendance_records'").all()
+        ]);
+        const delStmts = [];
+        let sessDel = 0, recDel = 0;
+        for (const r of sessRows.results || []) {
+          try {
+            const s = JSON.parse(r.data || "{}");
+            if (String(s.courseId || "") === courseId) {
+              delStmts.push(env.DB.prepare("DELETE FROM docs WHERE col = 'attendance_sessions' AND id = ?").bind(r.id));
+              delStmts.push(env.DB.prepare("DELETE FROM session_secrets WHERE session_id = ?").bind(r.id));
+              delStmts.push(env.DB.prepare("DELETE FROM offline_session_secrets WHERE session_id = ?").bind(r.id));
+              sessDel++;
+            }
+          } catch {}
+        }
+        for (const r of recRows.results || []) {
+          try {
+            const rec = JSON.parse(r.data || "{}");
+            if (String(rec.courseId || "") === courseId) {
+              delStmts.push(env.DB.prepare("DELETE FROM docs WHERE col = 'attendance_records' AND id = ?").bind(r.id));
+              recDel++;
+            }
+          } catch {}
+        }
+        delStmts.push(env.DB.prepare("DELETE FROM attendance_idx WHERE course_id = ?").bind(courseId));
+        delStmts.push(env.DB.prepare("DELETE FROM offline_pending_tickets WHERE course_id = ?").bind(courseId));
+
+        for (let i = 0; i < delStmts.length; i += 80) {
+          await env.DB.batch(delStmts.slice(i, i + 80));
+        }
+        await trackStaffActivity(env, caller, "COURSE_ATT_RESET", "attendance_sessions", `تصفير حضور المقرر (${expected}): ${sessDel} جلسة و ${recDel} سجل`, { writes: sessDel + recDel }, request);
+        return jsonRes({ ok: true, sessionsDeleted: sessDel, recordsDeleted: recDel });
+      }
+
       // 4. Geo-Exemption Management (Admin Only)
       if (path === "/api/admin/geo-exemptions") {
         const caller = await getAuthUser(request, env);
-        if (!caller || caller.isAnonymous || caller.role !== "admin") return jsonRes({ error: "Forbidden" }, 403);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) return jsonRes({ error: "Forbidden" }, 403);
 
         if (request.method === "GET") {
           const rows = await env.DB.prepare("SELECT student_id, reason, created_at FROM geo_exemptions ORDER BY created_at DESC").all();
@@ -961,7 +1341,7 @@ export default {
 
       if (path.startsWith("/api/admin/geo-exemptions/") && request.method === "DELETE") {
         const caller = await getAuthUser(request, env);
-        if (!caller || caller.isAnonymous || caller.role !== "admin") return jsonRes({ error: "Forbidden" }, 403);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) return jsonRes({ error: "Forbidden" }, 403);
         const sid = decodeURIComponent(path.replace("/api/admin/geo-exemptions/", "")).trim();
         await env.DB.prepare("DELETE FROM geo_exemptions WHERE student_id = ?").bind(sid).run();
         return jsonRes({ ok: true });
@@ -1573,7 +1953,7 @@ export default {
       // 6.5 Admin Staff & Cloudflare D1 Live Monitor
       if (path === "/api/admin/monitor" && request.method === "GET") {
         const caller = await getAuthUser(request, env);
-        if (!caller || caller.isAnonymous || caller.role !== "admin") {
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
           return jsonRes({ error: "Forbidden" }, 403);
         }
 

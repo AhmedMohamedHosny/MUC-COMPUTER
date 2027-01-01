@@ -399,10 +399,7 @@
                 <i class="fa-solid fa-graduation-cap" style="color:#E5C158;"></i>
                 <label>القسم:</label>
                 <select id="admin-active-dept" class="dept-dropdown">
-                    <option value="هندسة الحاسب" selected>هندسة الحاسب</option>
-                    <option value="هندسة كهربية وإلكترونية">هندسة كهربية وإلكترونية</option>
-                    <option value="هندسة معمارية">هندسة معمارية</option>
-                    <option value="هندسة الروبوتات">هندسة الروبوتات</option>
+                    <option value="هندسة الحاسب" selected>البرنامج العام — حاسبات وذكاء اصطناعي</option>
                 </select>
             </div>
             
@@ -456,7 +453,7 @@
                                         <i class="fa-solid fa-user-check"></i> 1. استيراد طلاب مقرر من Excel
                                     </h4>
                                     <p style="font-size:11.5px; color:var(--text-sub); margin-bottom:8px;">
-                                        • لو الرقم الجامعي موجود في Firebase: يُثبَّت اسمه الأصلي ويُضاف له المقرر فقط.<br>
+                                        • لو الرقم الجامعي موجود في قاعدة البيانات: يُثبَّت اسمه الأصلي ويُضاف له المقرر فقط.<br>
                                         • لو غير موجود: يُنشأ كطالب جديد ويُقيّد فوراً.
                                     </p>
 
@@ -1596,7 +1593,7 @@ document.getElementById("btn-remove-last-group")?.addEventListener("click", asyn
 
                 const cleanEmail = String(user.email || "").trim().toLowerCase();
                 const isSuperAdmin = user.role === "admin";
-                let role = isSuperAdmin ? "admin" : null;
+                let role = (user.role === "admin" || user.role === "coordinator") ? user.role : null;
 
                 try {
                     const snap = await getDoc(doc(db, "doctors", user.uid));
@@ -1617,7 +1614,7 @@ document.getElementById("btn-remove-last-group")?.addEventListener("click", asyn
                     if (isSuperAdmin) role = "admin";
                 }
 
-                if (role !== "admin") {
+                if (role !== "admin" && role !== "coordinator") {
                     alert("⚠️ هذه الصفحة مخصصة لإدارة الجامعة فقط.");
                     window.location.href = "index.html";
                     return;
@@ -3837,5 +3834,6 @@ document.getElementById("btn-refresh-devices")?.addEventListener("click", loadBo
 <script type="module" src="./js/csai-anticheat.js"></script>
 <script type="module" src="./js/csai-admin-monitor.js"></script>
 <script src="./js/csai-portal-experience.js"></script>
+<script src="./js/csai-admin-pro.js"></script>
 </body>
 </html>

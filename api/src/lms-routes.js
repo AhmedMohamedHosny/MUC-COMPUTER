@@ -37,7 +37,7 @@ function parseJsonSafe(raw, fallback) {
 // MUC_LMS_ISOLATION_V154: Verify doctor/TA owns or is assigned to target course before ANY write/delete
 async function staffOwnsCourse(env, caller, courseId) {
   if (!isStaff(caller)) return false;
-  if (caller.role === "admin") return true;
+  if (caller.role === "admin" || caller.role === "coordinator") return true;
   const cid = String(courseId || "").trim();
   if (!cid) return false;
   const uid = String(caller.uid || "");
@@ -59,7 +59,7 @@ async function staffOwnsCourse(env, caller, courseId) {
 }
 
 function isStaff(user) {
-  return Boolean(user && !user.isAnonymous && ["admin", "doctor", "ta"].includes(user.role));
+  return Boolean(user && !user.isAnonymous && ["admin", "coordinator", "doctor", "ta"].includes(user.role));
 }
 
 function extractSubAnswersAndMeta(rawJson) {
