@@ -2814,6 +2814,17 @@ async function renderWarningsTab(course) {
     Object.values(course.groupTAs || {}).forEach(id => { if (id && !resolvedTaMap.has(id)) resolvedTaMap.set(id, (course.taNames || {})[id] || id); });
     Object.values(course.taSlots || {}).forEach(s => { if (s && s.taId && !resolvedTaMap.has(s.taId)) resolvedTaMap.set(s.taId, s.taName || (course.taNames || {})[s.taId] || "Teaching Assistant"); });
     const resolvedTaIds = Array.from(resolvedTaMap.keys());
+    let taCanIssueWarn = !isTA;
+    if (isTA) {
+        try {
+            const pList = await getCourseTAPermissions(course.id);
+            taCanIssueWarn = pList.some(p =>
+                (p.taUid === currentDoc.uid || (p.taEmail || "").toLowerCase() === (currentDoc.email || "").toLowerCase()) &&
+                p.status !== "REVOKED" && p.status !== "EXPIRED" &&
+                (p.module === "warnings" || p.module === "all") && (p.action === "issue" || p.action === "edit")
+            );
+        } catch {}
+    }
 
     // 1. استدعاء مصفوفة حضور وجلسات المقرر الفعلية
     const { sessions: matrixSessions, rows: matrixRows } = (typeof window.buildCourseMatrix === "function")
@@ -3172,8 +3183,8 @@ const docSettings = (currentDoc && currentDoc.settings) || {};
                                     <div style="padding:14px; border:1px dashed #CBD5E1; border-radius:8px; text-align:center; color:#64748B; font-size:12px;">
                                         ${isEn ? "No Teaching Assistants are currently assigned to this course." : "لا يوجد معيدون مسجلون في هذا المقرر حالياً."}
                                     </div>
-                                ` : (course.taIds || []).map(id => {
-                                    const tName = (course.taNames || {})[id] || (isEn ? "Teaching Assistant" : "معيد بالمقرر");
+                                ` : resolvedTaIds.map(id => {
+                                    const tName = resolvedTaMap.get(id) || (course.taNames || {})[id] || (isEn ? "Teaching Assistant" : "معيد بالمقرر");
                                     const assignedGrps = Object.entries(course.groupTAs || {}).filter(([, tid]) => tid === id).map(([g]) => g);
                                     return `
                                         <div class="perm-ta-card" data-ta-id="${escapeHtml(id)}" data-ta-name="${escapeHtml(tName)}" style="border:1.5px solid #CBD5E1; border-radius:8px; padding:10px 12px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; transition:all 0.15s ease; background:#fff;">

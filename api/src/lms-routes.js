@@ -655,7 +655,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     const body = await request.json().catch(() => ({}));
     const sizeBytes = Number(body.sizeBytes) || 0;
     if (sizeBytes > 35 * 1024 * 1024) {
-      return jsonRes({ error: "???? ?????? ???? ????? ?????? ?? 35 ???? (35 MB). ??????? ?????? ?????? ?????? ???????." }, 413);
+      return jsonRes({ error: "\u0627\u0644\u062d\u062f \u0627\u0644\u0623\u0642\u0635\u0649 \u0644\u062d\u062c\u0645 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0648\u0627\u062d\u062f \u0647\u0648 35 \u0645\u064a\u062c\u0627 (35 MB)." }, 413);
     }
     const id = makeId("file");
     await env.DB.prepare(
