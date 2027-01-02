@@ -96,7 +96,10 @@ async function main() {
       const name = path.basename(rel).replace(".", "\\.");
       html = html.replace(new RegExp(`\\s*<script[^>]+src=["']\\.?\\/?(?:js\\/)?${name}[^"']*["'][^>]*><\\/script>`, "gi"), "");
     }
-    html = html.replace("</body>", '<script defer src="./js/addons.min.js"></script>\n</body>');
+    const BUILD_STAMP = Date.now().toString(36);
+    html = html.replace("</body>", `<script defer src="./js/addons.min.js?v=${BUILD_STAMP}"></script>\n</body>`);
+    html = html.replace(/\.\/assets\/css\/style\.css(?:\?v=[^"']+)?/g, `./assets/css/style.css?v=${BUILD_STAMP}`);
+    html = html.replace(/\.\/js\/script\.js(?:\?v=[^"']+)?/g, `./js/script.js?v=${BUILD_STAMP}`);
     fs.writeFileSync(targetPath, html, "utf8");
     }
 

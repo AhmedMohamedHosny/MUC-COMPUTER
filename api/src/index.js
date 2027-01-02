@@ -1,5 +1,5 @@
 import { handleGeoProbe, evaluateAntiFakeGps } from "./geo-shield.js";
-import { handlePushRoutes, notifyCourseGradesUpdated } from "./push-engine.js";
+import { handlePushRoutes, notifyCourseGradesUpdated, notifyCourseStudents } from "./push-engine.js";
 import { handleLmsRoutes, invalidateSharedHubCache } from "./lms-routes.js";
 function buildCorsHeaders(request) {
   const origin = request ? (request.headers.get("Origin") || "") : "";
@@ -806,6 +806,53 @@ export default {
       // 1. Health & Server Clock Sync
       if (path === "/api/health" || path === "/api/time") {
         return jsonRes({ ok: true, service: "muc-csai-api", serverTimeMs: Date.now() });
+      }
+
+      // 1.5 Forced OTA App Version Check (15s RAM Cache -> ~0 D1 reads) & Admin Push Trigger
+      if (path === "/api/app/version" && request.method === "GET") {
+        const now = Date.now();
+        if (!globalThis.__mucAppVerCache || (now - globalThis.__mucAppVerCache.ts) > 15000) {
+          const row = await env.DB.prepare("SELECT data FROM docs WHERE col = 'system_config' AND id = 'app_version'").first().catch(() => null);
+          let parsed = { version: 1, note: "", forcedAt: 0 };
+          if (row && row.data) { try { parsed = { ...parsed, ...JSON.parse(row.data) }; } catch {} }
+          globalThis.__mucAppVerCache = { ts: now, val: parsed };
+        }
+        return new Response(JSON.stringify({ ok: true, ...globalThis.__mucAppVerCache.val }), {
+          status: 200,
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...corsHeaders }
+        });
+      }
+
+      if (path === "/api/admin/force-update" && request.method === "POST") {
+        const caller = await getAuthUser(request, env);
+        if (!caller || caller.isAnonymous || !["admin", "coordinator"].includes(caller.role)) {
+          return jsonRes({ error: "Admin or Coordinator access required." }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const now = Date.now();
+        const prevRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'system_config' AND id = 'app_version'").first().catch(() => null);
+        let prevVer = 1;
+        if (prevRow && prevRow.data) { try { prevVer = Number(JSON.parse(prevRow.data).version) || 1; } catch {} }
+        const nextVer = Math.max(prevVer + 1, Math.floor(now / 1000));
+        const note = String(body.note || "").trim().slice(0, 140);
+        const nextObj = { version: nextVer, note, forcedAt: now, forcedBy: caller.email || "admin" };
+        await env.DB.prepare(
+          "INSERT INTO docs (col, id, data, updated_at) VALUES ('system_config', 'app_version', ?, ?) " +
+          "ON CONFLICT(col, id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at"
+        ).bind(JSON.stringify(nextObj), now).run();
+        globalThis.__mucAppVerCache = { ts: now, val: nextObj };
+        await trackStaffActivity(env, caller, "FORCE_APP_UPDATE", "system_config", "Forced student portal update v" + nextVer, { writes: 1 }, request);
+        if (body.sendPush === true) {
+          const pJob = notifyCourseStudents(env, "ALL", {
+            title: String(body.pushTitle || "Portal Update Ready").slice(0, 90),
+            body: note || "Tap to open and install the latest portal update.",
+            url: "/?u=" + nextVer,
+            tag: "muc-force-upd-" + nextVer
+          });
+          if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(pJob);
+          else pJob.catch(() => {});
+        }
+        return jsonRes({ ok: true, ...nextObj });
       }
 
       // 2. One-Time Bootstrap (Seeds Admin + Geo-Exemption 25120905 ONLY if DB is empty)

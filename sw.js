@@ -3,7 +3,7 @@
  * May University in Cairo (MUC)
  */
 
-const CACHE_NAME = "muc-csai-v17.10";
+const CACHE_NAME = "muc-csai-v17.11";
 
 // جميع ملفات النظام بدون استثناء لضمان تشغيل الأوفلاين 100%  
 const ASSETS_TO_CACHE = [
@@ -80,7 +80,7 @@ self.addEventListener("fetch", (e) => {
     // أ) في حالة فتح الموقع أو عمل ريفريش (Navigation Request)
     if (e.request.mode === "navigate") {
         e.respondWith(
-            fetch(e.request)
+            fetch(e.request, { cache: "no-cache" })
                 .then((res) => {
                     if (res && res.status === 200) {
                         const resClone = res.clone();
