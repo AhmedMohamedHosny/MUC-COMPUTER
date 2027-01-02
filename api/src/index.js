@@ -1,3 +1,4 @@
+import { handleGeoProbe, evaluateAntiFakeGps } from "./geo-shield.js";
 import { handlePushRoutes, notifyCourseGradesUpdated } from "./push-engine.js";
 import { handleLmsRoutes, invalidateSharedHubCache } from "./lms-routes.js";
 function buildCorsHeaders(request) {
@@ -1535,6 +1536,10 @@ export default {
         });
       }
 
+      if (path === "/api/attendance/geo-probe" && request.method === "POST") {
+        return await handleGeoProbe(request, env, jsonRes);
+      }
+
       if (path === "/api/attendance/checkin" && request.method === "POST") {
         const body = await request.json();
         const rlSid = String(body.studentId || "").trim();
@@ -1579,7 +1584,8 @@ export default {
           accuracy,
           deviceId,
           deviceName,
-          method = "PIN_PULSE",
+          geoTelemetry,
+          method = "PIN_GEO",
         } = body;
 
         const cleanSid = String(studentId || "").trim();
@@ -1636,16 +1642,7 @@ export default {
           return jsonRes({ error: "انتهت صلاحية الـ PIN (6 ثواني) — أدخل الكود الظاهر الآن على الشاشة." }, 400);
         }
 
-        // Verify 2.5-second Visual Pulse (if provided / required for PIN mode)
-        if (pulseId) {
-          const secPulseWin = Number(secRow.pulse_window_ms) || PULSE_WINDOW_MS;
-          const secPulseSlot = Math.floor(nowMs / secPulseWin);
-          const validPulse0 = await computePulseForSlot(secRow.pin_secret, secPulseSlot);
-          const validPulse1 = await computePulseForSlot(secRow.pin_secret, secPulseSlot - 1);
-          if (pulseId !== validPulse0.id && pulseId !== validPulse1.id) {
-            return jsonRes({ error: "اللون/الشكل المختار غير مطابق للشاشة — اختر الرمز المضيء الآن." }, 400);
-          }
-        }
+        // Visual Pulse removed (v17.10): Direct PIN/QR + 7-Layer Anti-Fake-GPS verification
 
         // Verify Student Exists & Enrolled
         const stdRow = await env.DB.prepare("SELECT data FROM docs WHERE col = 'students' AND id = ?").bind(cleanSid).first();
@@ -1656,41 +1653,34 @@ export default {
           return jsonRes({ error: "أنت غير مقيد في هذا المقرر الدراسي." }, 403);
         }
 
-        // Geofencing & Fake GPS Detection (with Server-Side Student ID Exemption)
+        // 7-Layer World-Class Anti-Fake-GPS Shield (v17.10)
         const exemptRow = await env.DB.prepare("SELECT student_id FROM geo_exemptions WHERE student_id = ?").bind(cleanSid).first();
         const isExempt = Boolean(exemptRow || stdData.geoExempt === true);
         let suspiciousFlag = false;
         let suspiciousReasons = [];
         let distanceMeters = null;
+        let geoRiskScore = 0;
 
         if (!isExempt && secRow.geo_enforced === 1) {
-          if (typeof lat !== "number" || typeof lng !== "number" || isNaN(lat) || isNaN(lng)) {
-            return jsonRes({ error: "يجب السماح بالوصول للموقع الجغرافي (GPS) للتحقق من وجودك داخل حرم جامعة مايو." }, 400);
-          }
-          const campusLat = Number(env.CAMPUS_LAT || 29.84374);
-          const campusLng = Number(env.CAMPUS_LNG || 31.3613829);
-          const maxRadius = Number(env.CAMPUS_RADIUS_M || 450);
-          distanceMeters = Math.round(haversineMeters(lat, lng, campusLat, campusLng));
-          const accAllowance = Math.min(Number(accuracy) || 0, 150);
-
-          if (distanceMeters - accAllowance > maxRadius) {
-            const distText = distanceMeters >= 1000 ? `${(distanceMeters / 1000).toFixed(2)} كم` : `${distanceMeters} متر`;
+          const geoVerdict = await evaluateAntiFakeGps(env, request, {
+            studentId: cleanSid,
+            lat,
+            lng,
+            accuracy,
+            geoTelemetry
+          });
+          distanceMeters = geoVerdict.distanceMeters;
+          geoRiskScore = geoVerdict.riskScore || 0;
+          if (!geoVerdict.allowed) {
             return jsonRes({
-              error: `أنت خارج حرم جامعة مايو بمسافة (${distText}). لا يمكن تسجيل الحضور إلا من داخل الجامعة.`,
-              distanceMeters,
-            }, 403);
+              error: geoVerdict.error,
+              code: geoVerdict.code || "GEO_REJECTED",
+              distanceMeters: geoVerdict.distanceMeters,
+              riskScore: geoRiskScore
+            }, geoVerdict.status || 403);
           }
-
-          // Anti-Spoof Heuristics
-          if (typeof accuracy === "number" && accuracy <= 1.2) {
-            suspiciousFlag = true;
-            suspiciousReasons.push("دقة GPS مثالية بشكل غير طبيعي داخل مبنى");
-          }
-          const cfCountry = request.cf && request.cf.country;
-          if (cfCountry && cfCountry !== "EG") {
-            suspiciousFlag = true;
-            suspiciousReasons.push(`اتصال VPN أو شبكة خارج مصر (${cfCountry})`);
-          }
+          suspiciousFlag = Boolean(geoVerdict.suspicious);
+          suspiciousReasons = geoVerdict.reasons || [];
         }
 
         // Save Attendance Record (idempotent per session + student)

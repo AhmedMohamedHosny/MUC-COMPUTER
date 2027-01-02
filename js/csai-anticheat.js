@@ -58,7 +58,7 @@ function ensureAntiCheatUI(target) {
     pulseBox = document.createElement("div");
     pulseBox.id = "csai-pulse-box";
     pulseBox.style.cssText =
-      "display:flex;align-items:center;justify-content:center;gap:14px;padding:10px 16px;margin-bottom:10px;border-radius:12px;background:#0f172a;border:2px solid #334155;color:#fff;font-family:inherit;flex-wrap:wrap;";
+      "display:none !important;";
     target.parentNode.insertBefore(pulseBox, target);
   }
 
@@ -72,7 +72,7 @@ function ensureAntiCheatUI(target) {
       <button type="button" id="csai-geo-toggle-btn" style="padding:6px 14px;border-radius:999px;border:none;font-weight:700;font-size:13px;cursor:pointer;background:#16A34A;color:#fff;">
         📍 نطاق جامعة مايو (450م): مفعّل
       </button>
-      <span style="font-size:12px;color:#94a3b8;font-weight:600;">⚡ PIN كل 10ث • نبض بصري كل 2.5ث</span>
+      <span style="font-size:12px;color:#94a3b8;font-weight:600;">PIN & QR متجدد • حماية Anti-Fake GPS مفعّلة</span>
     `;
     target.parentNode.insertBefore(geoBar, target);
     document.getElementById("csai-geo-toggle-btn").onclick = () => toggleGeo();
@@ -97,12 +97,7 @@ function ensureAntiCheatUI(target) {
           ${pinOpts.map((v) => `<option value="${v}" ${v === currentPinWindowSec ? "selected" : ""}>${v} ثانية</option>`).join("")}
         </select>
       </label>
-      <label style="display:inline-flex;align-items:center;gap:5px;background:#1e293b;border:1px solid #334155;padding:4px 9px;border-radius:999px;">
-        <span>🎨 مدة الشكل واللون:</span>
-        <select id="csai-pulse-sec-sel" style="background:#0f172a;color:#38bdf8;border:1px solid #475569;border-radius:6px;padding:2px 6px;font-weight:800;cursor:pointer;">
-          ${pulseOpts.map((v) => `<option value="${v}" ${v === currentPulseWindowSec ? "selected" : ""}>${v} ثانية</option>`).join("")}
-        </select>
-      </label>`;
+      `;
     target.parentNode.insertBefore(timingBar, target);
     document.getElementById("csai-pin-sec-sel").onchange = (e) => updateTiming(Number(e.target.value), currentPulseWindowSec);
     document.getElementById("csai-pulse-sec-sel").onchange = (e) => updateTiming(currentPinWindowSec, Number(e.target.value));
@@ -417,7 +412,7 @@ function applyLiveDataToUI(data) {
     const pulseSel = document.getElementById("csai-pulse-sec-sel");
     if (pulseSel && document.activeElement !== pulseSel && pulseSel.querySelector(`option[value="${pulseWinSec}"]`)) pulseSel.value = String(pulseWinSec);
     const geoMeta = document.querySelector("#csai-geo-bar span:last-child");
-    if (geoMeta) geoMeta.textContent = `⚡ PIN & QR كل ${pinWinSec}ث • نبض بصري كل ${pulseWinSec}ث`;
+    if (geoMeta) geoMeta.textContent = `PIN & QR كل ${pinWinSec}ث • حماية Anti-Fake GPS مفعّلة`;
     const svg = (SHAPE_SVGS[data.pulse.shape] || SHAPE_SVGS.circle)(data.pulse.color);
     syncZoomOverlay(data, secLeft, pulseSecLeft, svg, target);
     pulseBox.style.borderColor = data.pulse.color;
