@@ -18,7 +18,8 @@ const ADDON_SCRIPTS = [
   "./js/csai-doctor-ui-polish.js",
   "./js/csai-doctor-workspace.js",
   "./js/csai-export-guard.js",
-  "./js/csai-portal-experience.js"
+  "./js/csai-portal-experience.js",
+  "./js/csai-ta-delegation-ui.js"
 ];
 
 function copyDir(src, dst) {

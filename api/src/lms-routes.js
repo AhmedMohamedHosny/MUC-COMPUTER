@@ -1,3 +1,4 @@
+import { requireTADelegation, hasAnyTADelegation, handleMyDelegationsRoute } from "./ta-delegation.js";
 import { notifyCourseStudents } from "./push-engine.js";
 const MUC_LAT = 29.8437400;
 const MUC_LNG = 31.3613829;
@@ -324,6 +325,9 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
   // إدارة فك قفل الأجهزة (للأدمن والدكتور)
   
   // حارس تصدير الإكسيل والـ CSV (تقييد اللعب العشوائي: فترة تهدئة 60 ثانية + حد يومي 15 تصدير للدكتور/المعيد + تسجيل برقابة المشرف)
+  const myDelegRes = await handleMyDelegationsRoute(request, env, path, getAuthUser, jsonRes);
+  if (myDelegRes) return myDelegRes;
+
   if (path === "/api/lms/staff/export-guard" && request.method === "POST") {
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
@@ -458,6 +462,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     const id = decodeURIComponent(path.split("/")[4]).trim();
     const annRow = await env.DB.prepare("SELECT course_id FROM course_announcements WHERE id = ?").bind(id).first();
     if (annRow && !(await staffOwnsCourse(env, caller, annRow.course_id))) return jsonRes({ error: "Access denied: not your course" }, 403);
+    if (annRow) { const dChk = await requireTADelegation(env, annRow.course_id, caller, "announcements", ["edit"]); if (!dChk.allowed) return jsonRes({ error: dChk.error, code: "TA_DELEGATION_REQUIRED" }, 403); }
     await env.DB.prepare("DELETE FROM course_announcements WHERE id = ?").bind(id).run();
     return jsonRes({ ok: true });
   }
@@ -686,6 +691,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
   if (path === "/api/lms/files/gdrive-upload" && request.method === "POST") {
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
+    if (caller.role === "ta" && !(await hasAnyTADelegation(env, caller, "materials", ["edit"]))) return jsonRes({ error: "\u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641\u0627\u062a \u064a\u062a\u0637\u0644\u0628 \u062a\u0641\u0648\u064a\u0636\u0627\u064b \u0646\u0634\u0637\u0627\u064b \u0645\u0646 \u0623\u0633\u062a\u0627\u0630 \u0627\u0644\u0645\u0642\u0631\u0631.", code: "TA_DELEGATION_REQUIRED" }, 403);
     const cfg = await getStorageConfig(env);
     if (!cfg.gdriveBridgeUrl) return jsonRes({ error: "\u0644\u0645 \u064a\u062a\u0645 \u062a\u0647\u064a\u0626\u0629 \u062e\u0627\u062f\u0645 \u0627\u0644\u0633\u062d\u0627\u0628\u0629 \u0627\u0644\u0623\u0643\u0627\u062f\u064a\u0645\u064a\u0629 \u0628\u0639\u062f." }, 400);
 
@@ -718,6 +724,8 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     const title = String(body.title || "").trim();
     if (!courseId || !title) return jsonRes({ error: "Course and section title are required" }, 400);
     if (!(await staffOwnsCourse(env, caller, courseId))) return jsonRes({ error: "Access denied: not your course" }, 403);
+    const secChk = await requireTADelegation(env, courseId, caller, "materials", ["edit"]);
+    if (!secChk.allowed) return jsonRes({ error: secChk.error, code: "TA_DELEGATION_REQUIRED" }, 403);
 
     const existing = await ensureCourseSections(env, courseId);
     const maxOrder = existing.reduce((m, s) => Math.max(m, Number(s.sort_order) || 0), 0);
@@ -770,6 +778,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     const secId = decodeURIComponent(path.split("/")[4]);
     const sRow = await env.DB.prepare("SELECT course_id FROM course_sections WHERE id = ?").bind(secId).first();
     if (sRow && !(await staffOwnsCourse(env, caller, sRow.course_id))) return jsonRes({ error: "Access denied: not your course" }, 403);
+    if (sRow) { const sdChk = await requireTADelegation(env, sRow.course_id, caller, "materials", ["edit"]); if (!sdChk.allowed) return jsonRes({ error: sdChk.error, code: "TA_DELEGATION_REQUIRED" }, 403); }
     const mats = await env.DB.prepare("SELECT id, file_id FROM course_materials WHERE section_id = ?").bind(secId).all();
     const stmts = [
       env.DB.prepare("DELETE FROM course_materials WHERE section_id = ?").bind(secId),
@@ -1154,6 +1163,8 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
       return jsonRes({ error: "Course, title, and file or URL are required" }, 400);
     }
     if (!(await staffOwnsCourse(env, caller, courseId))) return jsonRes({ error: "Access denied: not your course" }, 403);
+    const mChk = await requireTADelegation(env, courseId, caller, "materials", ["edit"]);
+    if (!mChk.allowed) return jsonRes({ error: mChk.error, code: "TA_DELEGATION_REQUIRED" }, 403);
 
     const publishAt = Number(body.publishAt) > 0 ? Number(body.publishAt) : 0;
     const id = makeId("mat");
@@ -1258,6 +1269,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     const id = decodeURIComponent(path.slice("/api/lms/materials/".length)).trim();
     const row = await env.DB.prepare("SELECT file_id, course_id FROM course_materials WHERE id = ?").bind(id).first();
     if (row && !(await staffOwnsCourse(env, caller, row.course_id))) return jsonRes({ error: "Access denied: not your course" }, 403);
+    if (row) { const mdChk = await requireTADelegation(env, row.course_id, caller, "materials", ["edit"]); if (!mdChk.allowed) return jsonRes({ error: mdChk.error, code: "TA_DELEGATION_REQUIRED" }, 403); }
     const stmts = [env.DB.prepare("DELETE FROM course_materials WHERE id = ?").bind(id)];
     if (row && row.file_id) {
       stmts.push(env.DB.prepare("DELETE FROM course_file_chunks WHERE file_id = ?").bind(row.file_id));
@@ -1441,6 +1453,7 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     const quizId = decodeURIComponent(path.split("/")[4]);
     const qRow = await env.DB.prepare("SELECT course_id FROM quizzes WHERE id = ?").bind(quizId).first();
     if (qRow && !(await staffOwnsCourse(env, caller, qRow.course_id))) return jsonRes({ error: "Access denied: not your course" }, 403);
+    if (qRow) { const qdChk = await requireTADelegation(env, qRow.course_id, caller, "quizzes", ["edit"]); if (!qdChk.allowed) return jsonRes({ error: qdChk.error, code: "TA_DELEGATION_REQUIRED" }, 403); }
     await env.DB.batch([
       env.DB.prepare("DELETE FROM quiz_attempts WHERE quiz_id = ?").bind(quizId),
       env.DB.prepare("DELETE FROM quiz_submissions WHERE quiz_id = ?").bind(quizId),

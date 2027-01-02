@@ -1,3 +1,4 @@
+import { requireTADelegation, hasAnyTADelegation } from "./ta-delegation.js";
 import { handleGeoProbe, evaluateAntiFakeGps } from "./geo-shield.js";
 import { handlePushRoutes, notifyCourseGradesUpdated, notifyCourseStudents } from "./push-engine.js";
 import { handleLmsRoutes, invalidateSharedHubCache } from "./lms-routes.js";
@@ -587,6 +588,23 @@ async function assertWriteAllowed(env, user, op, allowedCourses) {
   if (["lms_settings", "meta", "geo_exemptions"].includes(col)) {
     return `Admin only: cannot modify ${col}`;
   }
+  if (col === "ta_permissions" || col.endsWith("/ta_permissions")) {
+    if (user.role === "ta") return "Access denied: Teaching Assistants cannot create or modify delegations";
+    const mPerm = col.match(/^courses\/([^/]+)\/ta_permissions$/);
+    if (mPerm && !allowedCourses.has(mPerm[1])) return "Access denied: cannot manage delegations for another doctor's course";
+    return null;
+  }
+  if (col === "student_warnings" || col.endsWith("/warnings")) {
+    if (user.role === "ta") {
+      const mWarn = col.match(/^courses\/([^/]+)\/warnings$/);
+      const cid = (mWarn && mWarn[1]) || String(data.courseId || "");
+      const chk = cid
+        ? await requireTADelegation(env, cid, user, "warnings", ["issue", "edit"])
+        : { allowed: await hasAnyTADelegation(env, user, "warnings", ["issue", "edit"]), error: "Active warnings delegation required" };
+      if (!chk.allowed) return chk.error;
+    }
+    return null;
+  }
   if (col === "doctors") {
     if (op.type === "delete") return "Admin only: cannot delete staff accounts";
     if (id === String(user.uid || "")) {
@@ -603,10 +621,15 @@ async function assertWriteAllowed(env, user, op, allowedCourses) {
   }
   if (col === "students") {
     if (op.type === "delete") return "Admin only: cannot delete students";
+    if (user.role === "ta") {
+      const okStu = await hasAnyTADelegation(env, user, "students", ["edit"]);
+      if (!okStu) return "Access denied: editing student records requires an active professor delegation";
+    }
     return null;
   }
   if (col === "courses") {
     if (op.type === "delete") return "Admin only: cannot delete courses";
+    if (user.role === "ta") return "Access denied: only the course professor or admin can modify course settings";
     if (allowedCourses.has(id)) return null;
     const existing = await env.DB.prepare("SELECT id FROM docs WHERE col = 'courses' AND id = ?").bind(id).first();
     if (!existing && user.role === "doctor" && String(data.doctorId || "") === String(user.uid || "")) {

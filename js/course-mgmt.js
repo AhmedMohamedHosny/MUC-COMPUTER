@@ -2808,6 +2808,12 @@ async function renderWarningsTab(course) {
     const isEn = isEnglish();
     const currentDoc = window.AppState?.currentDoctor || {};
     const isTA = currentDoc.role === "ta";
+    const resolvedTaMap = new Map();
+    (course.taIds || []).forEach(id => { if (id) resolvedTaMap.set(id, (course.taNames || {})[id] || "Teaching Assistant"); });
+    (course.tas || []).forEach(t => { const id = t.uid || t.id; if (id) resolvedTaMap.set(id, t.name || t.email || resolvedTaMap.get(id) || "Teaching Assistant"); });
+    Object.values(course.groupTAs || {}).forEach(id => { if (id && !resolvedTaMap.has(id)) resolvedTaMap.set(id, (course.taNames || {})[id] || id); });
+    Object.values(course.taSlots || {}).forEach(s => { if (s && s.taId && !resolvedTaMap.has(s.taId)) resolvedTaMap.set(s.taId, s.taName || (course.taNames || {})[s.taId] || "Teaching Assistant"); });
+    const resolvedTaIds = Array.from(resolvedTaMap.keys());
 
     // 1. استدعاء مصفوفة حضور وجلسات المقرر الفعلية
     const { sessions: matrixSessions, rows: matrixRows } = (typeof window.buildCourseMatrix === "function")
@@ -3037,7 +3043,7 @@ const docSettings = (currentDoc && currentDoc.settings) || {};
 
                             let actionBtnHtml = `<span style="color:#16A34A; font-weight:700; font-size:11.5px;"><i class="fa-solid fa-check"></i> ${isEn ? "Regular" : "منضبط"}</span>`;
 
-                            if (item.state === "FIRST_WARNING_REQUIRED") {
+                            if (!taCanIssueWarn && item.state !== "NORMAL") { actionBtnHtml = `<span style="color:#94A3B8; font-size:11px; font-weight:700;"><i class="fa-solid fa-lock"></i> ${isEn ? "Requires Delegation" : "\u064a\u062a\u0637\u0644\u0628 \u062a\u0641\u0648\u064a\u0636"}</span>`; } else if (item.state === "FIRST_WARNING_REQUIRED") {
                                 actionBtnHtml = `
                                     <button type="button" class="btn btn-sm btn-issue-warning" data-sid="${item.student.studentId}" data-sname="${escapeHtml(item.student.name)}" data-type="FIRST_WARNING" style="background:#DC2626; color:#fff; font-weight:800; border-radius:6px; padding:4px 10px; border:none; cursor:pointer;">
                                         <i class="fa-solid fa-paper-plane"></i> ${escapeHtml(t("btnSendWarn1"))}
@@ -3162,7 +3168,7 @@ const docSettings = (currentDoc && currentDoc.settings) || {};
                             </label>
                             <input type="hidden" id="perm-ta-select" required>
                             <div id="perm-ta-cards-list" style="display:flex; flex-direction:column; gap:8px; max-height:220px; overflow-y:auto;">
-                                ${(course.taIds || []).length === 0 ? `
+                                ${resolvedTaIds.length === 0 ? `
                                     <div style="padding:14px; border:1px dashed #CBD5E1; border-radius:8px; text-align:center; color:#64748B; font-size:12px;">
                                         ${isEn ? "No Teaching Assistants are currently assigned to this course." : "لا يوجد معيدون مسجلون في هذا المقرر حالياً."}
                                     </div>
@@ -3221,6 +3227,24 @@ const docSettings = (currentDoc && currentDoc.settings) || {};
                                     </div>
                                 </button>
 
+                                <button type="button" class="btn-preset-perm" data-preset="materials_mgr" style="text-align:start; padding:10px 12px; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC; cursor:pointer; transition:0.15s;">
+                                    <div style="font-weight:800; font-size:12px; color:var(--muc-primary, #7A0C16); margin-bottom:3px;">
+                                        <i class="fa-solid fa-cloud-arrow-up"></i> ${isEn ? "Materials Uploader" : "\u0631\u0641\u0639 \u0648\u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0645\u062d\u0627\u0636\u0631\u0627\u062a"}
+                                    </div>
+                                    <div style="font-size:11px; color:#64748B; line-height:1.3;">
+                                        ${isEn ? "Upload & Edit Files \u2022 72 Hours" : "\u0631\u0641\u0639 \u0648\u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0645\u0644\u0641\u0627\u062a \u2022 72 \u0633\u0627\u0639\u0629"}
+                                    </div>
+                                </button>
+
+                                <button type="button" class="btn-preset-perm" data-preset="quiz_mgr" style="text-align:start; padding:10px 12px; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC; cursor:pointer; transition:0.15s;">
+                                    <div style="font-weight:800; font-size:12px; color:var(--muc-primary, #7A0C16); margin-bottom:3px;">
+                                        <i class="fa-solid fa-list-check"></i> ${isEn ? "Quiz Manager" : "\u0625\u0646\u0634\u0627\u0621 \u0648\u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0643\u0648\u064a\u0632\u0627\u062a"}
+                                    </div>
+                                    <div style="font-size:11px; color:#64748B; line-height:1.3;">
+                                        ${isEn ? "Quizzes & Publish \u2022 72 Hours" : "\u0643\u0648\u064a\u0632\u0627\u062a \u0625\u0644\u0643\u062a\u0631\u0648\u0646\u064a\u0629 \u2022 72 \u0633\u0627\u0639\u0629"}
+                                    </div>
+                                </button>
+
                                 <button type="button" class="btn-preset-perm" data-preset="warning_officer" style="text-align:start; padding:10px 12px; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC; cursor:pointer; transition:0.15s;">
                                     <div style="font-weight:800; font-size:12px; color:var(--muc-primary, #7A0C16); margin-bottom:3px;">
                                         <i class="fa-solid fa-scale-balanced"></i> ${isEn ? "Disciplinary Deputy" : "مفوض متابعة الإنذارات"}
@@ -3253,7 +3277,10 @@ const docSettings = (currentDoc && currentDoc.settings) || {};
                                     <option value="grades">${isEn ? "Gradebook & Coursework" : "شيت الدرجات وأعمال السنة"}</option>
                                     <option value="attendance">${isEn ? "Attendance Records" : "سجلات الحضور والغياب"}</option>
                                     <option value="warnings">${isEn ? "Disciplinary Warnings" : "الإنذارات والقرارات التأديبية"}</option>
-                                    <option value="students">${isEn ? "Student Roster & Groups" : "قوائم الطلاب والمجموعات"}</option>
+                                    <option value="materials">${isEn ? "Course Materials & Sections" : "\u0631\u0641\u0639 \u0648\u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0645\u062d\u0627\u0636\u0631\u0627\u062a \u0648\u0627\u0644\u0645\u0644\u0641\u0627\u062a"}</option>
+                                    <option value="quizzes">${isEn ? "Online Quizzes & Grading" : "\u0627\u0644\u0627\u062e\u062a\u0628\u0627\u0631\u0627\u062a \u0627\u0644\u0625\u0644\u0643\u062a\u0631\u0648\u0646\u064a\u0629 (Quizzes)"}</option>
+                                    <option value="announcements">${isEn ? "Course Announcements" : "\u0625\u0639\u0644\u0627\u0646\u0627\u062a \u0627\u0644\u0645\u0642\u0631\u0631 \u0627\u0644\u0641\u0648\u0631\u064a\u0629"}</option>
+                                    <option value="students">${isEn ? "Student Roster & Groups" : "\u0642\u0648\u0627\u0626\u0645 \u0627\u0644\u0637\u0644\u0627\u0628 \u0648\u0627\u0644\u0645\u062c\u0645\u0648\u0639\u0627\u062a"}</option>
                                 </select>
                             </div>
 
@@ -3396,12 +3423,18 @@ const docSettings = (currentDoc && currentDoc.settings) || {};
         grades: "Gradebook & Coursework",
         attendance: "Attendance Records",
         warnings: "Disciplinary Warnings",
+        materials: "Course Materials & Files",
+        quizzes: "Online Quizzes",
+        announcements: "Course Announcements",
         students: "Student Roster"
     } : {
         grades: "شيت الدرجات وأعمال السنة",
         attendance: "سجلات الحضور والغياب",
         warnings: "الإنذارات التأديبية",
-        students: "قوائم الطلاب"
+        materials: "\u0627\u0644\u0645\u062d\u0627\u0636\u0631\u0627\u062a \u0648\u0627\u0644\u0645\u0644\u0641\u0627\u062a",
+        quizzes: "\u0627\u0644\u0627\u062e\u062a\u0628\u0627\u0631\u0627\u062a \u0627\u0644\u0625\u0644\u0643\u062a\u0631\u0648\u0646\u064a\u0629",
+        announcements: "\u0625\u0639\u0644\u0627\u0646\u0627\u062a \u0627\u0644\u0645\u0642\u0631\u0631",
+        students: "\u0642\u0648\u0627\u0626\u0645 \u0627\u0644\u0637\u0644\u0627\u0628"
     };
 
     const ACTION_LABELS = isEn ? {
@@ -3727,6 +3760,20 @@ const docSettings = (currentDoc && currentDoc.settings) || {};
                 document.getElementById("perm-duration-select").value = "0";
                 document.getElementById("perm-groups-box").style.display = "none";
                 document.getElementById("perm-columns-box").style.display = "";
+            } else if (ps === "materials_mgr") {
+                document.getElementById("perm-module-select").value = "materials";
+                document.getElementById("perm-action-select").value = "edit";
+                document.getElementById("perm-scope-select").value = "all_groups";
+                document.getElementById("perm-duration-select").value = "72";
+                document.getElementById("perm-groups-box").style.display = "none";
+                document.getElementById("perm-columns-box").style.display = "none";
+            } else if (ps === "quiz_mgr") {
+                document.getElementById("perm-module-select").value = "quizzes";
+                document.getElementById("perm-action-select").value = "edit";
+                document.getElementById("perm-scope-select").value = "all_groups";
+                document.getElementById("perm-duration-select").value = "72";
+                document.getElementById("perm-groups-box").style.display = "none";
+                document.getElementById("perm-columns-box").style.display = "none";
             } else if (ps === "warning_officer") {
                 document.getElementById("perm-module-select").value = "warnings";
                 document.getElementById("opt-action-issue")?.classList.remove("d-none");
@@ -3747,7 +3794,7 @@ const docSettings = (currentDoc && currentDoc.settings) || {};
             return;
         }
 
-        const taName = (course.taNames || {})[taUid] || "Teaching Assistant";
+        const taName = resolvedTaMap.get(taUid) || (course.taNames || {})[taUid] || "Teaching Assistant";
         const module = document.getElementById("perm-module-select").value;
         const action = document.getElementById("perm-action-select").value;
         const scopeType = document.getElementById("perm-scope-select").value;
