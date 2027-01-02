@@ -687,23 +687,18 @@ async function _handleLmsRoutesInner(request, env, path, getAuthUser, jsonRes, t
     const caller = await getAuthUser(request, env);
     if (!isStaff(caller)) return jsonRes({ error: "Unauthorized" }, 403);
     const cfg = await getStorageConfig(env);
-    if (!cfg.gdriveBridgeUrl) return jsonRes({ error: "Google Drive Bridge is not configured yet." }, 400);
+    if (!cfg.gdriveBridgeUrl) return jsonRes({ error: "\u0644\u0645 \u064a\u062a\u0645 \u062a\u0647\u064a\u0626\u0629 \u062e\u0627\u062f\u0645 \u0627\u0644\u0633\u062d\u0627\u0628\u0629 \u0627\u0644\u0623\u0643\u0627\u062f\u064a\u0645\u064a\u0629 \u0628\u0639\u062f." }, 400);
 
-    const body = await request.json().catch(() => ({}));
+    const rawBuf = await request.arrayBuffer();
     const gRes = await fetch(cfg.gdriveBridgeUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        fileName: body.fileName || "file.pdf",
-        mimeType: body.mimeType || "application/octet-stream",
-        courseId: body.courseId || "CSAI",
-        dataB64: body.dataB64 || ""
-      })
+      body: rawBuf
     });
     const text = await gRes.text();
     const parsed = parseJsonSafe(text, null);
     if (!parsed || !parsed.ok || !parsed.url) {
-      return jsonRes({ error: parsed?.error || "Google Drive Bridge upload failed. Verify Web App permissions (Anyone)." }, 502);
+      return jsonRes({ error: parsed?.error || "\u062a\u0639\u0630\u0631 \u062d\u0641\u0638 \u0627\u0644\u0645\u0644\u0641 \u0641\u064a \u0627\u0644\u0633\u062d\u0627\u0628\u0629 \u0627\u0644\u0623\u0643\u0627\u062f\u064a\u0645\u064a\u0629\u060c \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649." }, 502);
     }
     return jsonRes({ ok: true, url: parsed.url });
   }

@@ -128,20 +128,54 @@ function arrayBufferToBase64(bytes) {
 
 async function uploadFileSmart(courseId, file, destination, onProgress) {
   if (destination === "gdrive") {
-    if (!storageCfg.gdriveBridgeUrl) throw new Error("Connect Google Drive first using the Cloud Storage button.");
-    if (file.size > 35 * 1024 * 1024) throw new Error("الحد الأقصى لحجم الملف الواحد هو 35 ميجا (35 MB). للملفات الأكبر استخدم رابطاً خارجياً.");
-    onProgress(20, "جاري تجهيز الملف للرفع...");
+    if (!storageCfg.gdriveBridgeUrl) throw new Error("\u0644\u0645 \u064a\u062a\u0645 \u062a\u0647\u064a\u0626\u0629 \u0627\u0644\u0633\u062d\u0627\u0628\u0629 \u0627\u0644\u0623\u0643\u0627\u062f\u064a\u0645\u064a\u0629 \u0628\u0639\u062f\u060c \u064a\u0631\u062c\u0649 \u0645\u0631\u0627\u062c\u0639\u0629 \u0645\u0634\u0631\u0641 \u0627\u0644\u0645\u0646\u0638\u0648\u0645\u0629.");
+    if (file.size > 35 * 1024 * 1024) throw new Error("\u0627\u0644\u062d\u062f \u0627\u0644\u0623\u0642\u0635\u0649 \u0644\u062d\u062c\u0645 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0648\u0627\u062d\u062f \u0647\u0648 35 \u0645\u064a\u062c\u0627 (35 MB). \u0644\u0644\u0645\u0644\u0641\u0627\u062a \u0627\u0644\u0623\u0643\u0628\u0631 \u0627\u0633\u062a\u062e\u062f\u0645 \u0631\u0627\u0628\u0637\u0627\u064b \u062e\u0627\u0631\u062c\u064a\u0627\u064b.");
+    onProgress(4, "\u062c\u0627\u0631\u064a \u062a\u062c\u0647\u064a\u0632 \u0627\u0644\u0645\u0644\u0641 \u0644\u0644\u0631\u0641\u0639...");
     const buf = new Uint8Array(await file.arrayBuffer());
     const dataB64 = arrayBufferToBase64(buf);
-    onProgress(55, "جاري رفع الملف للسحابة الأكاديمية...");
-    const res = await fetch(`${API}/api/lms/files/gdrive-upload`, {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ courseId, fileName: file.name, mimeType: file.type || "application/octet-stream", dataB64 })
+    const payloadStr = JSON.stringify({ courseId, fileName: file.name, mimeType: file.type || "application/octet-stream", dataB64 });
+
+    const data = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      let cloudTicker = null;
+      let cloudSec = 0;
+      const stopTicker = () => { if (cloudTicker) { clearInterval(cloudTicker); cloudTicker = null; } };
+
+      xhr.open("POST", `${API}/api/lms/files/gdrive-upload`, true);
+      const hdrs = authHeaders();
+      Object.keys(hdrs).forEach((k) => xhr.setRequestHeader(k, hdrs[k]));
+
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable || ev.total <= 0) return;
+        const ratio = Math.min(1, ev.loaded / ev.total);
+        const pct = Math.min(76, Math.max(6, Math.round(6 + ratio * 70)));
+        const sentBytes = Math.min(file.size, Math.round(file.size * ratio));
+        onProgress(pct, `\u062c\u0627\u0631\u064a \u0627\u0644\u0631\u0641\u0639 \u0644\u0644\u0633\u064a\u0631\u0641\u0631: ${Math.round(ratio * 100)}% (${fmtSize(sentBytes)} / ${fmtSize(file.size)})`);
+      };
+
+      xhr.upload.onload = () => {
+        onProgress(78, "\u0648\u0635\u0644 \u0644\u0644\u0633\u064a\u0631\u0641\u0631 \u2014 \u062c\u0627\u0631\u064a \u0627\u0644\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u0633\u062d\u0627\u0628\u0629 \u0627\u0644\u0623\u0643\u0627\u062f\u064a\u0645\u064a\u0629...");
+        cloudTicker = setInterval(() => {
+          cloudSec++;
+          const pct = Math.min(96, 78 + cloudSec * 2);
+          onProgress(pct, `\u062c\u0627\u0631\u064a \u0627\u0644\u062d\u0641\u0638 \u0648\u0627\u0644\u062a\u0648\u062b\u064a\u0642 \u0641\u064a \u0627\u0644\u0633\u062d\u0627\u0628\u0629 \u0627\u0644\u0623\u0643\u0627\u062f\u064a\u0645\u064a\u0629... (${cloudSec}\u062b)`);
+        }, 1000);
+      };
+
+      xhr.onload = () => {
+        stopTicker();
+        let parsed = {};
+        try { parsed = JSON.parse(xhr.responseText || "{}"); } catch {}
+        if (xhr.status >= 200 && xhr.status < 300 && parsed.ok && parsed.url) resolve(parsed);
+        else reject(new Error(parsed.error || `\u062a\u0639\u0630\u0631 \u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641 (\u0643\u0648\u062f ${xhr.status})\u060c \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.`));
+      };
+      xhr.onerror = () => { stopTicker(); reject(new Error("\u0627\u0646\u0642\u0637\u0639 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u0631\u0641\u0639\u060c \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.")); };
+      xhr.ontimeout = () => { stopTicker(); reject(new Error("\u0627\u0646\u062a\u0647\u062a \u0645\u0647\u0644\u0629 \u0627\u0644\u0631\u0641\u0639 \u2014 \u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0633\u062a\u0642\u0631\u0627\u0631 \u0627\u0644\u0625\u0646\u062a\u0631\u0646\u062a.")); };
+      xhr.timeout = 120000;
+      xhr.send(payloadStr);
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "تعذر رفع الملف، حاول مرة أخرى.");
-    onProgress(100, "تم رفع الملف بنجاح!");
+
+    onProgress(100, "\u062a\u0645 \u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641 \u0628\u0646\u062c\u0627\u062d!");
     return { fileId: "", fileUrl: data.url };
   }
 
